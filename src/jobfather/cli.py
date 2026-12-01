@@ -1,0 +1,317 @@
+"""The Jobfather command-line interface (Typer).
+
+Module 1 implements `scrape`. `cv`, `apply` and `run` are wired to the later
+modules and currently announce what they will do.
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from .config import Config
+from .dedup import JobStore
+from .models import Job
+
+app = typer.Typer(
+    name="jobfather",
+    help="The Jobfather — automated job search, LaTeX CV tailoring and application-form filling.",
+    no_args_is_help=True,
+    add_completion=False,
+)
+console = Console()
+
+
+def _load_config(path: str) -> Config:
+    try:
+        return Config.load(path)
+    except FileNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+
+def _collect(cfg: Config, extra_urls: list[str]) -> list[Job]:
+    """Run every enabled source plus any manual direct URLs."""
+    jobs: list[Job] = []
+
+    if cfg.sources.jobspy.enabled and cfg.search.keywords:
+        from .scraping.jobspy_source import JobSpySource
+
+        console.print("[cyan]• jobspy (LinkedIn/Indeed)…[/cyan]")
+        try:
+            jobs += JobSpySource(cfg.sources.jobspy, cfg.search.keywords).fetch()
+        except Exception as exc:
+            console.print(f"[yellow]  jobspy failed: {exc}[/yellow]")
+
+    if cfg.sources.wttj.enabled and cfg.search.keywords:
+        from .scraping.wttj import WttjSource
+
+        console.print("[cyan]• Welcome to the Jungle…[/cyan]")
+        try:
+            jobs += WttjSource(
+                cfg.sources.wttj, cfg.search.keywords, headless=cfg.browser.headless
+            ).fetch()
+        except Exception as exc:
+            console.print(f"[yellow]  WTTJ failed: {exc}[/yellow]")
+
+    direct_urls = list(cfg.sources.direct.urls) + list(extra_urls)
+    if direct_urls:
+        from .scraping.direct import fetch_direct
+
+        console.print(f"[cyan]• direct URLs ({len(direct_urls)})…[/cyan]")
+        for url in direct_urls:
+            try:
+                jobs.append(fetch_direct(url, headless=cfg.browser.headless))
+            except Exception as exc:
+                console.print(f"[yellow]  {url} failed: {exc}[/yellow]")
+
+    return jobs
+
+
+@app.command()
+def scrape(
+    config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
+    url: list[str] = typer.Option([], "--url", "-u", help="Extra direct career-site URL(s)"),
+    fresh: bool = typer.Option(False, "--fresh", help="Ignore the SQLite dedup cache"),
+    no_llm: bool = typer.Option(False, "--no-llm", help="Skip LLM scoring (collect only)"),
+) -> None:
+    """Collect offers, deduplicate, detect language and score them (0-100)."""
+    cfg = _load_config(config)
+    store = JobStore(cfg.tracking.sqlite.db_path)
+
+    jobs = _collect(cfg, url)
+    console.print(f"[bold]{len(jobs)}[/bold] offers collected.")
+
+    # Deduplicate against the SQLite cache.
+    new_jobs: list[Job] = []
+    for job in jobs:
+        if not fresh and store.is_seen(job.dedup_hash()):
+            continue
+        new_jobs.append(job)
+    console.print(f"[bold]{len(new_jobs)}[/bold] new after dedup.")
+
+    if no_llm:
+        for job in new_jobs:
+            store.upsert_job(job, status="new")
+        _print_jobs([(j, None, "") for j in new_jobs])
+        return
+
+    from .scoring import Scorer
+
+    scorer = Scorer(cfg)
+    kept: list[tuple[Job, int, str]] = []
+    with console.status("Scoring with the LLM…"):
+        for job in new_jobs:
+            res = scorer.score(job)
+            job.language = res.language
+            keep = (not res.rejected) and res.score >= cfg.filters.min_score
+            store.upsert_job(
+                job, score=res.score, status="scored" if keep else "rejected"
+            )
+            if keep:
+                kept.append((job, res.score, res.reasons))
+
+    kept.sort(key=lambda t: t[1], reverse=True)
+    console.print(
+        f"[green]{len(kept)}[/green] offers kept "
+        f"(score ≥ {cfg.filters.min_score}).\n"
+    )
+    _print_jobs(kept)
+
+
+def _print_jobs(rows: list[tuple[Job, Optional[int], str]]) -> None:
+    if not rows:
+        console.print("[dim]Nothing to show.[/dim]")
+        return
+    table = Table(show_lines=False)
+    table.add_column("Score", justify="right", style="bold")
+    table.add_column("Lang")
+    table.add_column("Title", overflow="fold", max_width=40)
+    table.add_column("Company", max_width=24)
+    table.add_column("Platform")
+    table.add_column("URL", overflow="fold", max_width=40)
+    for job, score, _reasons in rows:
+        table.add_row(
+            "-" if score is None else str(score),
+            job.language or "?",
+            job.title,
+            job.company,
+            job.platform,
+            job.url,
+        )
+    console.print(table)
+
+
+@app.command()
+def cv(
+    config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
+    url: Optional[str] = typer.Option(None, "--url", "-u", help="Career-site URL to tailor for"),
+    title: Optional[str] = typer.Option(None, "--title", help="Manual offer title"),
+    company: Optional[str] = typer.Option(None, "--company", help="Manual offer company"),
+    description: Optional[str] = typer.Option(None, "--description", help="Manual offer text"),
+    lang: Optional[str] = typer.Option(None, "--lang", help="Force offer language (fr|en)"),
+) -> None:
+    """Tailor master_cv.tex to one offer and compile it to output/ with tectonic."""
+    cfg = _load_config(config)
+
+    if url:
+        from .scraping.direct import fetch_direct
+
+        console.print(f"[cyan]Fetching {url}…[/cyan]")
+        job = fetch_direct(url, headless=cfg.browser.headless)
+    elif title and company:
+        job = Job(platform="manual", title=title, company=company, url="",
+                  description=description or "")
+    else:
+        console.print("[red]Provide --url OR (--title and --company).[/red]")
+        raise typer.Exit(code=1)
+
+    from .scoring import detect_language
+
+    job.language = lang if lang in ("fr", "en") else detect_language(job, cfg.default_language)
+    console.print(f"[dim]Offer language: {job.language}[/dim]")
+
+    from .cv import generate_cv
+
+    with console.status("Adapting & compiling the CV…"):
+        res = generate_cv(job, cfg)
+
+    if res.ok:
+        console.print(f"[green]✓ {res.message}[/green]")
+        console.print(f"  PDF: [bold]{res.pdf_path}[/bold]")
+        console.print(f"  TeX: {res.tex_path}")
+    else:
+        console.print(f"[red]✗ {res.message}[/red]")
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def apply(
+    config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
+    url: Optional[str] = typer.Option(None, "--url", "-u", help="Job application URL"),
+    cv: Optional[str] = typer.Option(None, "--cv", help="Use this CV PDF instead of generating one"),
+    lang: Optional[str] = typer.Option(None, "--lang", help="Force offer language (fr|en)"),
+    no_cover: bool = typer.Option(False, "--no-cover", help="Do not generate a cover message"),
+) -> None:
+    """Fill one application form (human-in-the-loop) with browser-use, then pause
+    before Submit for your confirmation."""
+    cfg = _load_config(config)
+    if not url:
+        console.print("[red]--url is required.[/red]")
+        raise typer.Exit(code=1)
+
+    from .scoring import detect_language
+    from .scraping.direct import fetch_direct
+
+    console.print(f"[cyan]Fetching {url}…[/cyan]")
+    job = fetch_direct(url, headless=cfg.browser.headless)
+    job.language = lang if lang in ("fr", "en") else detect_language(job, cfg.default_language)
+    console.print(f"[dim]{job.title} @ {job.company} — language: {job.language}[/dim]")
+
+    _apply_one(cfg, job, score=None, cv_override=cv, with_cover=not no_cover)
+
+
+def _track(cfg: Config, job: Job, score, cv_path, status, store=None, tracker=None) -> None:
+    """Record an application outcome in SQLite and (if enabled) Google Sheets."""
+    store = store or JobStore(cfg.tracking.sqlite.db_path)
+    db_status = {"Envoyée": "applied", "Ignorée": "skipped"}.get(status, "error")
+    store.upsert_job(job, score=score, status=db_status)
+    store.record_application(job, ai_score=score, cv_pdf_path=cv_path, status=status)
+    try:
+        from .tracking import SheetsTracker
+
+        tracker = tracker or SheetsTracker(cfg)
+        if tracker.log(job, score, cv_path, status):
+            console.print("[dim]↳ logged to Google Sheets[/dim]")
+    except Exception as exc:
+        console.print(f"[yellow]↳ Google Sheets log failed: {exc}[/yellow]")
+
+
+def _apply_one(
+    cfg: Config,
+    job: Job,
+    score=None,
+    cv_override: Optional[str] = None,
+    with_cover: bool = True,
+    store=None,
+    tracker=None,
+):
+    """CV → cover → fill form (human-in-the-loop) → track, for one offer."""
+    if cv_override:
+        cv_path = cv_override
+        console.print(f"[dim]Using CV: {cv_path}[/dim]")
+    else:
+        from .cv import generate_cv
+
+        with console.status("Tailoring & compiling the CV…"):
+            res = generate_cv(job, cfg)
+        if not res.ok:
+            console.print(f"[red]CV generation failed: {res.message}[/red]")
+            _track(cfg, job, score, None, "Erreur", store, tracker)
+            return None
+        cv_path = str(res.pdf_path)
+        console.print(f"[green]CV ready:[/green] {cv_path}")
+
+    cover = ""
+    if with_cover:
+        from .cover_letter import generate_cover_message
+
+        with console.status("Writing the cover message…"):
+            cover = generate_cover_message(job, cfg)
+        console.print("[green]Cover message ready.[/green]")
+
+    from .apply import apply_to_job
+
+    result = apply_to_job(job, cv_path, cover, cfg)
+    color = {"Envoyée": "green", "Ignorée": "yellow", "Erreur": "red"}.get(result.status, "white")
+    console.print(f"[{color}]{result.status}[/{color}] — {result.message}")
+    _track(cfg, job, score, cv_path, result.status, store, tracker)
+    return result
+
+
+@app.command()
+def run(
+    config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
+    limit: int = typer.Option(0, "--limit", "-n", help="Max offers to apply to (0 = all kept)"),
+    fresh: bool = typer.Option(False, "--fresh", help="Ignore the SQLite dedup cache"),
+) -> None:
+    """Full pipeline: scrape → dedup → score → (per kept offer) CV → cover → apply → track."""
+    cfg = _load_config(config)
+    store = JobStore(cfg.tracking.sqlite.db_path)
+
+    jobs = _collect(cfg, [])
+    new_jobs = [
+        j for j in jobs if fresh or not store.is_seen(j.dedup_hash())
+    ]
+    console.print(f"[bold]{len(jobs)}[/bold] collected, [bold]{len(new_jobs)}[/bold] new.")
+
+    from .scoring import Scorer
+
+    scorer = Scorer(cfg)
+    kept: list[tuple[Job, int]] = []
+    with console.status("Scoring…"):
+        for job in new_jobs:
+            r = scorer.score(job)
+            job.language = r.language
+            keep = (not r.rejected) and r.score >= cfg.filters.min_score
+            store.upsert_job(job, score=r.score, status="scored" if keep else "rejected")
+            if keep:
+                kept.append((job, r.score))
+    kept.sort(key=lambda t: t[1], reverse=True)
+    if limit > 0:
+        kept = kept[:limit]
+    console.print(f"[green]{len(kept)}[/green] offer(s) to apply to.\n")
+
+    from .tracking import SheetsTracker
+
+    tracker = SheetsTracker(cfg)
+    for i, (job, score) in enumerate(kept, 1):
+        console.rule(f"[bold]{i}/{len(kept)}[/bold]  {job.title} @ {job.company}  (score {score})")
+        _apply_one(cfg, job, score=score, store=store, tracker=tracker)
+
+
+if __name__ == "__main__":
+    app()

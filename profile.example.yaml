@@ -1,0 +1,82 @@
+# ============================================================
+# autoCV — Example candidate profile (knowledge base)
+# Copy to profile_fr.yaml AND profile_en.yaml (both gitignored).
+# The bot loads profile_en.yaml for English offers, profile_fr.yaml for French ones.
+#
+# This is the SINGLE SOURCE OF TRUTH the LLM is allowed to draw from.
+# Anti-hallucination rule: the CV/cover-letter generator may ONLY use facts
+# present here. It must never invent skills, degrees or experiences.
+# `tags` on experiences/projects drive relevance selection per offer.
+# ============================================================
+
+personal_info:
+  name: "Jane DOE"
+  email: "jane.doe@example.com"
+  work_email: ""                         # optional
+  phone: "+33 6 00 00 00 00"
+  linkedin: "https://linkedin.com/in/jane-doe/"
+  location: "Paris area, France"
+  birth_date: "2000-01-01"
+
+search_preferences:
+  target_roles:
+    - "Data Analyst Intern"
+    - "Software Engineering Intern"
+  duration: "5 to 9 weeks"
+  availability:
+    - "January to mid-March 2027"
+    - "From mid-April 2027"
+  mobility: "Open to relocation"
+
+skills:
+  # Free-form categories — add/rename keys as you like; the generator reads them all.
+  data_bi:
+    - "Power BI (DAX, Power Query)"
+    - "Excel (pivot tables)"
+  languages:                             # programming languages
+    - "Python"
+    - "SQL (PostgreSQL)"
+    - "Java"
+  tools:
+    - "Git"
+    - "Docker"
+  os:
+    - "Linux"
+    - "Windows"
+  soft_skills:
+    - "Analytical mindset"
+    - "Teamwork"
+
+spoken_languages:
+  - language: "French"
+    level: "Native"
+  - language: "English"
+    level: "C1"
+
+education:
+  - school: "Example University"
+    location: "Paris, France"
+    degree: "Master of Engineering in Computer Science — Major: Data"
+    dates: "2024 - 2027"
+  - school: "Example High School"
+    location: "Lyon, France"
+    degree: "Scientific Baccalaureate with honours"
+    dates: "2019 - 2022"
+
+experiences:
+  - organization: "Example Corp"
+    location: "Paris, France"
+    role: "Data Analyst — Internship"
+    dates: "June 2025 - August 2025"
+    tags: ["Data", "BI", "SQL", "Reporting"]
+    bullets:
+      - "Built automated Power BI dashboards replacing manual monthly reporting."
+      - "Designed SQL data models and validated strategic KPIs."
+
+projects:
+  - name: "Example Project — REST API backend"
+    role: "Backend Developer"
+    tags: ["Java", "SQL", "REST API", "Backend"]
+    bullets:
+      - "Designed the relational data model behind a modular REST API."
+      - "Applied SOLID principles and dependency injection."

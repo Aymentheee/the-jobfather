@@ -1,0 +1,67 @@
+"""LinkedIn + Indeed scraping via python-jobspy."""
+
+from __future__ import annotations
+
+from ..config import JobspyCfg
+from ..models import Job
+from .base import JobSource
+
+
+def _clean(value) -> str | None:
+    """jobspy returns NaN/float for missing cells; normalise to str|None."""
+    try:
+        import pandas as pd
+
+        if value is None or (isinstance(value, float) and pd.isna(value)):
+            return None
+    except Exception:
+        if value is None:
+            return None
+    s = str(value).strip()
+    return s or None
+
+
+class JobSpySource(JobSource):
+    name = "jobspy"
+
+    def __init__(self, cfg: JobspyCfg, keywords: list[str]) -> None:
+        self.cfg = cfg
+        self.keywords = keywords or [""]
+
+    def fetch(self) -> list[Job]:
+        from jobspy import scrape_jobs  # lazy: heavy optional dependency
+
+        jobs: list[Job] = []
+        seen_urls: set[str] = set()
+
+        for term in self.keywords:
+            df = scrape_jobs(
+                site_name=self.cfg.sites,
+                search_term=term or None,
+                location=self.cfg.location or None,
+                results_wanted=self.cfg.results_wanted,
+                hours_old=self.cfg.hours_old or None,
+                country_indeed=self.cfg.country_indeed or None,
+                linkedin_fetch_description=True,
+            )
+            if df is None or len(df) == 0:
+                continue
+
+            for rec in df.to_dict("records"):
+                url = _clean(rec.get("job_url")) or _clean(rec.get("job_url_direct"))
+                if not url or url in seen_urls:
+                    continue
+                seen_urls.add(url)
+                jobs.append(
+                    Job(
+                        platform=_clean(rec.get("site")) or "jobspy",
+                        title=_clean(rec.get("title")) or "(untitled)",
+                        company=_clean(rec.get("company")) or "(unknown)",
+                        url=url,
+                        description=_clean(rec.get("description")) or "",
+                        location=_clean(rec.get("location")),
+                        date_posted=_clean(rec.get("date_posted")),
+                        external_id=_clean(rec.get("id")),
+                    )
+                )
+        return jobs

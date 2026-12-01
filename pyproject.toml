@@ -1,0 +1,42 @@
+[project]
+name = "jobfather"
+version = "1.0.0"
+description = "The Jobfather — automated job search, LaTeX CV tailoring and application-form filling (human-in-the-loop)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "python-jobspy>=1.1.76",   # LinkedIn + Indeed scraping
+    "playwright>=1.49",        # WTTJ scraper + browser automation
+    "browser-use>=0.1.40",     # form-filling agent
+    "litellm>=1.55",           # model-agnostic LLM calls
+    "gspread>=6.1",            # Google Sheets tracking
+    "google-auth>=2.37",       # service-account auth for gspread
+    "pydantic>=2.10",          # config/profile validation
+    "pyyaml>=6.0",             # YAML config/profiles
+    "typer>=0.15",             # CLI
+    "rich>=13.9",              # pretty terminal output
+    "python-dotenv>=1.0",      # .env loading
+    "langdetect>=1.0.9",       # offer-language detection
+    "pypdf>=5.1",              # count PDF pages for the CV 1-page loop
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.8",
+    "pytest>=8.3",
+]
+
+[project.scripts]
+jobfather = "jobfather.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jobfather"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

@@ -1,0 +1,104 @@
+# ============================================================
+# The Jobfather — Example configuration
+# Copy this file to `config.yaml` (gitignored) and adapt everything below.
+# ALL filtering/behaviour rules live here — no code change needed per user.
+#
+# Two reference use-cases are both expressible from this file alone:
+#   Case 1: 5-9 week Data/Cybersecurity internship abroad (Asia).
+#   Case 2: Psychology internship in France (see commented block at bottom).
+# ============================================================
+
+# Language used to pick the profile + CV when an offer's language is undetectable.
+# "fr" -> profile_fr.yaml, "en" -> profile_en.yaml
+default_language: "fr"            # "fr" | "en"
+
+search:
+  keywords:                       # free-text queries sent to the job boards
+    - "Data Analyst"
+    - "Cybersecurity"
+  target_domains:                 # domains the LLM scorer should treat as relevant
+    - "Data"
+    - "Cybersecurity"
+  contract_types:                 # internship | apprenticeship | cdi | cdd | freelance
+    - "internship"
+  duration_weeks:                 # hard duration constraint; set min/max to null to disable
+    min: 5
+    max: 9
+  availability:                   # free-text windows, enforced by the LLM scorer
+    - "January to mid-March 2027"
+    - "From mid-April 2027"
+
+location:
+  countries:                      # names/codes as each board expects
+    - "Singapore"
+    - "Japan"
+    - "South Korea"
+  cities: []                      # optional city filter
+  remote: false
+
+filters:
+  blacklist_keywords:             # case-insensitive substring match on title/description
+    - "PhD required"
+    - "5+ years of experience"
+  blacklist_companies: []
+  min_score: 70                   # keep offers with LLM score >= this (0-100)
+
+sources:
+  jobspy:                         # LinkedIn + Indeed via python-jobspy
+    enabled: true
+    sites: ["linkedin", "indeed"]
+    results_wanted: 50
+    hours_old: 168                # only offers posted within the last N hours
+    location: "Singapore"         # jobspy search location string
+    country_indeed: "Singapore"   # jobspy Indeed country
+  wttj:                           # Welcome to the Jungle (dedicated Playwright scraper)
+    enabled: true
+    results_wanted: 30
+  direct:                         # manual career-site URLs (Workday/Greenhouse/Lever/SmartRecruiters)
+    urls: []                      # usually passed on the CLI, can be pinned here too
+
+browser:                          # reuse a logged-in profile to keep sessions & dodge CAPTCHAs
+  # NOTE: browser-use 1.0 is Chromium/Chrome only (NOT Firefox).
+  # Recommended: start a Chromium-based browser yourself with a debugging port and
+  # set cdp_url below — it reuses ALL your logged-in sessions:
+  #   google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.config/google-chrome"
+  engine: "chromium"              # "chromium" | "chrome"
+  user_data_dir: "/home/you/.config/google-chrome"   # used when cdp_url is null
+  cdp_url: null                   # e.g. "http://localhost:9222" (preferred)
+  headless: false
+
+cv:
+  master_template: "master_cv.tex"
+  output_dir: "output"            # output/cv_<company>_<date>.pdf
+  max_pages: 1                    # auto-correction loop target
+  max_fix_attempts: 3
+
+application:
+  auto_submit: false              # false = human-in-the-loop (pause before Submit). V2: true
+
+tracking:
+  google_sheets:
+    enabled: true
+    spreadsheet_name: "The Jobfather Applications"
+    worksheet_name: "Applications"
+    credentials_file: "google_credentials.json"   # gspread service-account JSON
+  sqlite:
+    db_path: "data/seen_jobs.sqlite"
+
+# ------------------------------------------------------------
+# Case 2 (Psychology internship in France) — swap the values above for:
+#
+# default_language: "fr"
+# search:
+#   keywords: ["Stage Psychologie", "Stage Psychologue"]
+#   target_domains: ["Psychologie"]
+#   contract_types: ["internship"]
+#   duration_weeks: { min: null, max: null }
+#   availability: ["Printemps 2027"]
+# location:
+#   countries: ["France"]
+#   cities: ["Paris", "Lyon"]
+# sources:
+#   jobspy: { enabled: true, sites: ["linkedin", "indeed"], location: "France", country_indeed: "France" }
+#   wttj:   { enabled: true }
+# ------------------------------------------------------------

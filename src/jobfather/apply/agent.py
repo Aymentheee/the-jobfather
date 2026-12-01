@@ -1,0 +1,180 @@
+"""browser-use application agent (human-in-the-loop by default).
+
+Flow per offer:
+  1. Agent opens the offer, fills every field from the candidate data, uploads the
+     generated CV PDF and pastes the cover message — but STOPS before submitting.
+  2. Unless ``application.auto_submit`` is true, we pause in the terminal
+     ([Enter] = send, s = skip).
+  3. On send, a second short agent step clicks the final Submit/Apply button.
+
+browser-use 1.0 is Chromium/Chrome only. To reuse a logged-in session, prefer
+``browser.cdp_url`` (a browser started with --remote-debugging-port) or a
+``user_data_dir``. Firefox is not supported by browser-use 1.0.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..config import Config
+from ..models import Job
+from ..profiles import load_profile
+
+# status strings mirror the Google Sheets log (Module 4)
+SENT = "Envoyée"
+SKIPPED = "Ignorée"
+ERROR = "Erreur"
+
+
+@dataclass
+class ApplyResult:
+    status: str          # Envoyée | Ignorée | Erreur
+    message: str = ""
+
+
+def _build_agent_llm():
+    """browser-use LLM wrapper from LLM_MODEL/.env (Gemini by default)."""
+    model = os.getenv("LLM_MODEL", "gemini/gemini-flash-lite-latest")
+    provider, _, name = model.partition("/")
+    if provider == "gemini" or not name:
+        from browser_use.llm import ChatGoogle
+
+        return ChatGoogle(
+            model=name or "gemini-flash-lite-latest",
+            api_key=os.getenv("GEMINI_API_KEY"),
+        )
+    # openai-compatible providers (openai / openrouter / deepseek)
+    from browser_use.llm import ChatOpenAI
+
+    return ChatOpenAI(
+        model=name or model,
+        api_key=(
+            os.getenv("OPENAI_API_KEY")
+            or os.getenv("OPENROUTER_API_KEY")
+            or os.getenv("DEEPSEEK_API_KEY")
+        ),
+        base_url=os.getenv("OPENAI_BASE_URL"),
+    )
+
+
+def _build_browser(cfg: Config):
+    """Construct a browser-use Browser reusing the user's logged-in session."""
+    from browser_use import Browser
+
+    b = cfg.browser
+    if b.cdp_url:
+        return Browser(cdp_url=b.cdp_url, keep_alive=True)
+    if b.engine == "firefox":
+        raise RuntimeError(
+            "browser-use 1.0 does not support Firefox. Use engine: chrome / chromium, "
+            "or start a Chromium-based browser with --remote-debugging-port and set "
+            "browser.cdp_url in config.yaml."
+        )
+    kwargs: dict = {"kind": "chromium", "headless": b.headless, "keep_alive": True}
+    if b.user_data_dir:
+        kwargs["user_data_dir"] = b.user_data_dir
+    return Browser(**kwargs)
+
+
+def _candidate_block(cfg: Config, language: str) -> str:
+    p = load_profile(language)
+    info = p.get("personal_info", {})
+    prefs = p.get("search_preferences", {})
+    lines = [f"{k}: {v}" for k, v in info.items() if v]
+    if prefs.get("availability"):
+        lines.append("availability: " + "; ".join(prefs["availability"]))
+    if prefs.get("duration"):
+        lines.append(f"duration: {prefs['duration']}")
+    return "\n".join(lines)
+
+
+async def _close(browser) -> None:
+    for meth in ("kill", "stop", "close"):
+        fn = getattr(browser, meth, None)
+        if fn:
+            try:
+                res = fn()
+                if asyncio.iscoroutine(res):
+                    await res
+                return
+            except Exception:
+                continue
+
+
+def _fill_task(job: Job, cv_pdf: str, cover: str, candidate: str) -> str:
+    return (
+        f"Open this job application page: {job.url}\n\n"
+        "Goal: fill in the whole application form on behalf of the candidate, but "
+        "DO NOT submit it.\n\n"
+        f"CANDIDATE DATA (use exactly these values):\n{candidate}\n\n"
+        f"CV / RESUME FILE to upload when a file/CV/resume field is present:\n{cv_pdf}\n\n"
+        "COVER MESSAGE to paste if there is a motivation letter / message / 'why you' "
+        f"text area (do not alter it):\n\"\"\"\n{cover}\n\"\"\"\n\n"
+        "INSTRUCTIONS:\n"
+        "- Click 'Apply' if needed to reveal the form.\n"
+        "- Fill every text field, dropdown and checkbox with the candidate data.\n"
+        "- Upload the CV file in the resume/CV field.\n"
+        "- Paste the cover message in the relevant text area if one exists.\n"
+        "- If a required field has no matching candidate data, leave it and note it.\n"
+        "- CRITICAL: do NOT click the final 'Submit', 'Send application' or 'Apply "
+        "now' button. Stop once the form is completely filled and ready for review.\n"
+        "- When done, briefly report which fields you filled and anything left blank."
+    )
+
+
+_SUBMIT_TASK = (
+    "The application form is already filled and reviewed. Now click the final "
+    "'Submit' / 'Send application' / 'Apply' button to submit it, then confirm it "
+    "was submitted (look for a success/confirmation message)."
+)
+
+
+async def _apply_async(
+    job: Job, cv_pdf: str, cover: str, cfg: Config
+) -> ApplyResult:
+    from browser_use import Agent
+
+    language = job.language or cfg.default_language
+    candidate = _candidate_block(cfg, language)
+    llm = _build_agent_llm()
+    browser = _build_browser(cfg)
+
+    try:
+        fill_agent = Agent(
+            task=_fill_task(job, cv_pdf, cover, candidate),
+            llm=llm,
+            browser=browser,
+        )
+        await fill_agent.run(max_steps=40)
+
+        if cfg.application.auto_submit:
+            do_submit = True
+        else:
+            print(
+                f"\n>>> Form filled for: {job.title} @ {job.company}\n"
+                ">>> Review it in the browser, then press [Enter] to SUBMIT, "
+                "or type 's' + [Enter] to SKIP."
+            )
+            answer = await asyncio.to_thread(input, ">>> ")
+            do_submit = answer.strip().lower() != "s"
+
+        if not do_submit:
+            return ApplyResult(SKIPPED, "Skipped before submit by user.")
+
+        submit_agent = Agent(task=_SUBMIT_TASK, llm=llm, browser=browser)
+        await submit_agent.run(max_steps=10)
+        return ApplyResult(SENT, "Submitted.")
+    except Exception as exc:
+        return ApplyResult(ERROR, f"{type(exc).__name__}: {exc}")
+    finally:
+        await _close(browser)
+
+
+def apply_to_job(job: Job, cv_pdf: str, cover: str, cfg: Config) -> ApplyResult:
+    """Synchronous entry point used by the CLI."""
+    if not Path(cv_pdf).exists():
+        return ApplyResult(ERROR, f"CV PDF not found: {cv_pdf}")
+    return asyncio.run(_apply_async(job, cv_pdf, cover, cfg))
