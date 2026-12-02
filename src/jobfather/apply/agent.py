@@ -75,7 +75,15 @@ def _build_browser(cfg: Config):
         )
     kwargs: dict = {"kind": "chromium", "headless": b.headless, "keep_alive": True}
     if b.user_data_dir:
-        kwargs["user_data_dir"] = b.user_data_dir
+        udd = Path(b.user_data_dir).expanduser()
+        if not udd.exists():
+            raise RuntimeError(
+                f"browser.user_data_dir '{b.user_data_dir}' does not exist "
+                "(still the example placeholder?). Either set browser.cdp_url to "
+                "'http://localhost:9222' to use a running browser (recommended), or "
+                "point user_data_dir at a real Chrome profile directory."
+            )
+        kwargs["user_data_dir"] = str(udd)
     return Browser(**kwargs)
 
 
