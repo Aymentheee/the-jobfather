@@ -85,9 +85,17 @@ CV PDF path, Status. Without credentials the step is skipped silently (SQLite st
 ```bash
 uv run jobfather scrape              # collect, dedup & score offers (0-100)
 uv run jobfather cv --url <URL>      # tailor master_cv.tex to one offer → output/*.pdf
+uv run jobfather prepare             # FREE: scrape → score → CV + cover letter per offer (no browser)
+uv run jobfather prepare --url <URL> # FREE: CV + cover letter for one offer, to submit yourself
 uv run jobfather apply --url <URL>   # tailor CV + cover message, fill the form, pause before Submit
 uv run jobfather run                 # full pipeline: scrape → score → CV → apply → track
 ```
+
+> **Free, no-API-billing workflow:** `prepare` does everything except the browser
+> form-fill. It scores offers and writes `output/cv_<company>_<date>.pdf` and
+> `output/cover_<company>_<date>.txt` for each kept offer, so you submit them
+> yourself. This is the high-value part (per-offer tailoring) and stays within the
+> LLM free tier; only the token-heavy `apply` agent benefits from paid API limits.
 
 ### Reusing your logged-in browser (Module 3)
 

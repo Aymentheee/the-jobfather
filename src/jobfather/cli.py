@@ -1,11 +1,8 @@
-"""The Jobfather command-line interface (Typer).
-
-Module 1 implements `scrape`. `cv`, `apply` and `run` are wired to the later
-modules and currently announce what they will do.
-"""
+"""The Jobfather command-line interface (Typer)."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Optional
 
 import typer
@@ -250,7 +247,7 @@ def apply(
 def _track(cfg: Config, job: Job, score, cv_path, status, store=None, tracker=None) -> None:
     """Record an application outcome in SQLite and (if enabled) Google Sheets."""
     store = store or JobStore(cfg.tracking.sqlite.db_path)
-    db_status = {"Envoyée": "applied", "Ignorée": "skipped"}.get(status, "error")
+    db_status = {"Envoyée": "applied", "Ignorée": "skipped", "Préparée": "prepared"}.get(status, "error")
     store.upsert_job(job, score=score, status=db_status)
     store.record_application(job, ai_score=score, cv_pdf_path=cv_path, status=status)
     try:
@@ -350,6 +347,115 @@ def run(
     for i, (job, score) in enumerate(kept, 1):
         console.rule(f"[bold]{i}/{len(kept)}[/bold]  {job.title} @ {job.company}  (score {score})")
         _apply_one(cfg, job, score=score, store=store, tracker=tracker)
+
+
+def _prepare_one(cfg, job, score, with_cover, store, tracker, show_cover) -> None:
+    """Tailor the CV + cover letter for one offer (no browser). Saves files."""
+    from datetime import date
+
+    from .cv import generate_cv
+    from .cv.generate import _slug, friendly_llm_error
+
+    with console.status("Tailoring & compiling the CV…"):
+        res = generate_cv(job, cfg)
+    if not res.ok:
+        console.print(f"[red]✗ CV failed: {res.message}[/red]")
+        _track(cfg, job, score, None, "Erreur", store, tracker)
+        return
+    console.print(f"[green]✓ CV:[/green] {res.pdf_path}")
+
+    if with_cover:
+        from .cover_letter import generate_cover_message
+
+        try:
+            with console.status("Writing the cover letter…"):
+                cover = generate_cover_message(job, cfg)
+            cover_path = Path(cfg.cv.output_dir) / (
+                f"cover_{_slug(job.company)}_{date.today().isoformat()}.txt"
+            )
+            cover_path.write_text(cover, encoding="utf-8")
+            console.print(f"[green]✓ Cover letter:[/green] {cover_path}")
+            if show_cover:
+                console.print(f"\n[dim]{cover}[/dim]\n")
+        except Exception as exc:
+            console.print(f"[yellow]Cover letter skipped — {friendly_llm_error(exc)}[/yellow]")
+
+    _track(cfg, job, score, str(res.pdf_path), "Préparée", store, tracker)
+
+
+@app.command()
+def prepare(
+    config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
+    url: Optional[str] = typer.Option(None, "--url", "-u", help="Prepare one offer URL instead of scraping"),
+    lang: Optional[str] = typer.Option(None, "--lang", help="Force offer language (fr|en)"),
+    limit: int = typer.Option(0, "--limit", "-n", help="Max offers to prepare (0 = all kept)"),
+    fresh: bool = typer.Option(False, "--fresh", help="Ignore the SQLite dedup cache"),
+    no_cover: bool = typer.Option(False, "--no-cover", help="Do not generate cover letters"),
+    delay: float = typer.Option(0.0, "--delay", help="Seconds between LLM scoring calls"),
+) -> None:
+    """FREE pipeline (no browser): scrape → score → tailor a CV + cover letter per
+    offer. Produces output/cv_*.pdf and output/cover_*.txt to submit yourself."""
+    cfg = _load_config(config)
+    store = JobStore(cfg.tracking.sqlite.db_path)
+
+    if url:
+        from .scoring import detect_language
+        from .scraping.direct import fetch_direct
+
+        console.print(f"[cyan]Fetching {url}…[/cyan]")
+        job = fetch_direct(url, headless=cfg.browser.headless)
+        job.language = lang if lang in ("fr", "en") else detect_language(job, cfg.default_language)
+        console.print(f"[dim]{job.title} @ {job.company} — language: {job.language}[/dim]")
+        targets: list[tuple[Job, Optional[int]]] = [(job, None)]
+    else:
+        import time
+
+        from .scoring import Scorer
+
+        jobs = _collect(cfg, [])
+        new_jobs = [j for j in jobs if fresh or not store.is_seen(j.dedup_hash())]
+        console.print(f"[bold]{len(jobs)}[/bold] collected, [bold]{len(new_jobs)}[/bold] new.")
+
+        scorer = Scorer(cfg)
+        kept: list[tuple[Job, Optional[int]]] = []
+        n_rejected = n_errored = 0
+        with console.status("Scoring with the LLM…"):
+            for job in new_jobs:
+                r = scorer.score(job)
+                job.language = r.language
+                if r.error:
+                    n_errored += 1
+                    continue
+                keep = (not r.rejected) and r.score >= cfg.filters.min_score
+                store.upsert_job(job, score=r.score, status="scored" if keep else "rejected")
+                if keep:
+                    kept.append((job, r.score))
+                else:
+                    n_rejected += 1
+                if delay:
+                    time.sleep(delay)
+        kept.sort(key=lambda t: (t[1] or 0), reverse=True)
+        if limit > 0:
+            kept = kept[:limit]
+        summary = f"[green]{len(kept)} to prepare[/green] · {n_rejected} rejected"
+        if n_errored:
+            summary += f" · [yellow]{n_errored} not scored[/yellow] (retry / --delay 2)"
+        console.print(summary + "\n")
+        targets = kept
+
+    tracker = _sheets_tracker(cfg)
+    for i, (job, score) in enumerate(targets, 1):
+        if len(targets) > 1:
+            console.rule(f"[bold]{i}/{len(targets)}[/bold]  {job.title} @ {job.company}  (score {score})")
+        _prepare_one(cfg, job, score, not no_cover, store, tracker, show_cover=(url is not None))
+
+    console.print("\n[bold green]Done.[/bold green] Submit each offer yourself with the CV + cover letter above.")
+
+
+def _sheets_tracker(cfg: Config):
+    from .tracking import SheetsTracker
+
+    return SheetsTracker(cfg)
 
 
 if __name__ == "__main__":
