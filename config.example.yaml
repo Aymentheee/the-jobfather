@@ -51,6 +51,7 @@ sources:
     hours_old: 168                # only offers posted within the last N hours
     location: "Singapore"         # jobspy search location string
     country_indeed: "Singapore"   # jobspy Indeed country
+    linkedin_fetch_description: true   # false = fewer LinkedIn 429 warnings, but no descriptions (worse scoring)
   wttj:                           # Welcome to the Jungle (dedicated Playwright scraper)
     enabled: true
     results_wanted: 30

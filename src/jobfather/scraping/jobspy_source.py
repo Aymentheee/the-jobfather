@@ -42,7 +42,7 @@ class JobSpySource(JobSource):
                 results_wanted=self.cfg.results_wanted,
                 hours_old=self.cfg.hours_old or None,
                 country_indeed=self.cfg.country_indeed or None,
-                linkedin_fetch_description=True,
+                linkedin_fetch_description=self.cfg.linkedin_fetch_description,
             )
             if df is None or len(df) == 0:
                 continue

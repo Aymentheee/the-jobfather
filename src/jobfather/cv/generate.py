@@ -33,6 +33,18 @@ def _slug(value: str) -> str:
     return norm or "company"
 
 
+def friendly_llm_error(exc: Exception) -> str:
+    """Turn a raw LLM/network exception into a short, actionable message."""
+    s = str(exc)
+    markers = ("name resolution", "APIConnectionError", "ConnectError",
+               "timed out", "Timeout", "Connection", "Max retries")
+    if any(m in s for m in markers):
+        return "LLM/network unavailable (check your internet connection), then retry."
+    if "RateLimit" in s or "429" in s:
+        return "LLM rate limit reached — wait a moment or switch model in .env."
+    return f"LLM call failed: {type(exc).__name__}: {s[:160]}"
+
+
 def generate_cv(
     job: Job,
     cfg: Config,
@@ -55,7 +67,13 @@ def generate_cv(
     last: CompileResult | None = None
 
     for attempt in range(1, cfg.cv.max_fix_attempts + 2):  # first try + N fixes
-        tex = adapter.adapt(job, profile_yaml, master_tex, feedback)
+        try:
+            tex = adapter.adapt(job, profile_yaml, master_tex, feedback)
+        except Exception as exc:  # network / API / provider error
+            return CVResult(
+                ok=False, pdf_path=None, tex_path=None, pages=0,
+                attempts=attempt, message=friendly_llm_error(exc),
+            )
         result = compile_tex(tex, stem, cfg.cv.output_dir)
         last = result
 

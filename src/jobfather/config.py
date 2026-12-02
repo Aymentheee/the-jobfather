@@ -44,6 +44,7 @@ class JobspyCfg(BaseModel):
     hours_old: int = 168
     location: str = ""
     country_indeed: str = ""
+    linkedin_fetch_description: bool = True  # False = fewer LinkedIn 429s, but no descriptions
 
 
 class WttjCfg(BaseModel):

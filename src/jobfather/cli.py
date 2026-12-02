@@ -94,7 +94,10 @@ def scrape(
     console.print(f"[bold]{len(new_jobs)}[/bold] new after dedup.")
 
     if no_llm:
+        from .scoring import detect_language
+
         for job in new_jobs:
+            job.language = detect_language(job, cfg.default_language)
             store.upsert_job(job, status="new")
         _print_jobs([(j, None, "") for j in new_jobs])
         return
@@ -258,10 +261,14 @@ def _apply_one(
     cover = ""
     if with_cover:
         from .cover_letter import generate_cover_message
+        from .cv.generate import friendly_llm_error
 
-        with console.status("Writing the cover message…"):
-            cover = generate_cover_message(job, cfg)
-        console.print("[green]Cover message ready.[/green]")
+        try:
+            with console.status("Writing the cover message…"):
+                cover = generate_cover_message(job, cfg)
+            console.print("[green]Cover message ready.[/green]")
+        except Exception as exc:
+            console.print(f"[yellow]Cover message skipped — {friendly_llm_error(exc)}[/yellow]")
 
     from .apply import apply_to_job
 
