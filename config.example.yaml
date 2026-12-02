@@ -41,7 +41,7 @@ filters:
     - "PhD required"
     - "5+ years of experience"
   blacklist_companies: []
-  min_score: 70                   # keep offers with LLM score >= this (0-100)
+  min_score: 60                 # keep offers with LLM score >= this (0-100)
 
 sources:
   jobspy:                         # LinkedIn + Indeed via python-jobspy
@@ -61,10 +61,11 @@ sources:
 browser:                          # reuse a logged-in profile to keep sessions & dodge CAPTCHAs
   # NOTE: browser-use 1.0 is Chromium/Chrome only (NOT Firefox).
   # Recommended: start a Chromium-based browser yourself with a debugging port and
-  # set cdp_url below — it reuses ALL your logged-in sessions:
-  #   google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.config/google-chrome"
+  # set cdp_url below. Chrome REFUSES remote debugging on the default profile dir,
+  # so use a DEDICATED --user-data-dir and sign in once inside it:
+  #   google-chrome-stable --remote-debugging-port=9222 --user-data-dir="$HOME/.jobfather-chrome"
   engine: "chromium"              # "chromium" | "chrome"
-  user_data_dir: "/home/you/.config/google-chrome"   # used when cdp_url is null
+  user_data_dir: "/home/you/.jobfather-chrome"   # used only when cdp_url is null
   cdp_url: null                   # e.g. "http://localhost:9222" (preferred)
   headless: false
 

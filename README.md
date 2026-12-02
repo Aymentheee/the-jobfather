@@ -93,10 +93,15 @@ uv run jobfather run                 # full pipeline: scrape → score → CV �
 
 `browser-use` 1.0 is **Chromium/Chrome only** (no Firefox). The most reliable way to
 keep your sessions (and limit CAPTCHAs) is to start a Chromium-based browser with a
-remote-debugging port and point `config.yaml` at it:
+remote-debugging port and point `config.yaml` at it.
+
+> **Chrome blocks remote debugging on the default profile** for security, so you must
+> use a **dedicated** `--user-data-dir` and sign in once inside that window (sessions
+> then persist there for future runs):
 
 ```bash
-google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.config/google-chrome"
+google-chrome-stable --remote-debugging-port=9222 --user-data-dir="$HOME/.jobfather-chrome"
+# verify it is live:  curl -s http://localhost:9222/json/version
 ```
 ```yaml
 # config.yaml
