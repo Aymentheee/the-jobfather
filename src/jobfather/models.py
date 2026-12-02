@@ -47,6 +47,7 @@ class ScoreResult(BaseModel):
     language: str = "en"
     rejected: bool = False
     reasons: str = ""
+    error: bool = False  # True when the call failed (network/rate-limit), not a real verdict
 
 
 class ScoredJob(BaseModel):

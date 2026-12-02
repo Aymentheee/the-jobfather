@@ -84,12 +84,13 @@ class Scorer:
         try:
             data = self.llm.complete_json(_SYSTEM, user)
             result = ScoreResult.model_validate(data)
-        except Exception as exc:  # malformed output / provider error
+        except Exception as exc:  # network / rate-limit / malformed output
             return ScoreResult(
                 score=0,
                 language=detect_language(job, self.cfg.default_language),
                 rejected=True,
-                reasons=f"scoring error: {exc}",
+                error=True,
+                reasons=f"scoring error: {type(exc).__name__}: {str(exc)[:120]}",
             )
         if result.language not in ("fr", "en"):
             result.language = detect_language(job, self.cfg.default_language)

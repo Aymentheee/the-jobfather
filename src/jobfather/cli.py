@@ -77,6 +77,7 @@ def scrape(
     url: list[str] = typer.Option([], "--url", "-u", help="Extra direct career-site URL(s)"),
     fresh: bool = typer.Option(False, "--fresh", help="Ignore the SQLite dedup cache"),
     no_llm: bool = typer.Option(False, "--no-llm", help="Skip LLM scoring (collect only)"),
+    delay: float = typer.Option(0.0, "--delay", help="Seconds to wait between LLM scoring calls (avoid rate limits)"),
 ) -> None:
     """Collect offers, deduplicate, detect language and score them (0-100)."""
     cfg = _load_config(config)
@@ -102,26 +103,44 @@ def scrape(
         _print_jobs([(j, None, "") for j in new_jobs])
         return
 
+    import time
+
     from .scoring import Scorer
 
     scorer = Scorer(cfg)
     kept: list[tuple[Job, int, str]] = []
+    n_rejected = n_errored = 0
     with console.status("Scoring with the LLM…"):
         for job in new_jobs:
             res = scorer.score(job)
             job.language = res.language
+            if res.error:
+                # Transient failure (network / rate-limit): do NOT cache it,
+                # so the offer is retried on the next run instead of lost.
+                n_errored += 1
+                continue
             keep = (not res.rejected) and res.score >= cfg.filters.min_score
             store.upsert_job(
                 job, score=res.score, status="scored" if keep else "rejected"
             )
             if keep:
                 kept.append((job, res.score, res.reasons))
+            else:
+                n_rejected += 1
+            if delay:
+                time.sleep(delay)
 
     kept.sort(key=lambda t: t[1], reverse=True)
-    console.print(
-        f"[green]{len(kept)}[/green] offers kept "
-        f"(score ≥ {cfg.filters.min_score}).\n"
+    summary = (
+        f"[green]{len(kept)} kept[/green] · {n_rejected} rejected"
+        f" (score < {cfg.filters.min_score} or off-criteria)"
     )
+    if n_errored:
+        summary += (
+            f" · [yellow]{n_errored} not scored[/yellow] (network/rate-limit — "
+            "retry, or add --delay 2)"
+        )
+    console.print(summary + "\n")
     _print_jobs(kept)
 
 
@@ -303,6 +322,8 @@ def run(
         for job in new_jobs:
             r = scorer.score(job)
             job.language = r.language
+            if r.error:
+                continue  # don't cache transient failures; retry next run
             keep = (not r.rejected) and r.score >= cfg.filters.min_score
             store.upsert_job(job, score=r.score, status="scored" if keep else "rejected")
             if keep:

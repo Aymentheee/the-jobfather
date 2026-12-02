@@ -7,12 +7,17 @@ Gemini / DeepSeek / OpenRouter / OpenAI without touching code.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 
 from dotenv import load_dotenv
 
 load_dotenv()
+
+# Keep litellm quiet: it prints a multi-line "Provider List / Give Feedback"
+# banner and deprecation warnings on every handled error, which floods bulk runs.
+logging.getLogger("LiteLLM").setLevel(logging.ERROR)
 
 
 class LLMClient:
@@ -39,6 +44,7 @@ class LLMClient:
         # Newer models reject params like `temperature`; let litellm drop
         # whatever a given model doesn't support instead of erroring out.
         litellm.drop_params = True
+        litellm.suppress_debug_info = True  # silence the error banners on handled failures
 
         kwargs: dict = {
             "model": self.model,
