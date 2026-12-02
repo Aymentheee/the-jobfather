@@ -233,6 +233,17 @@ def apply(
     job.language = lang if lang in ("fr", "en") else detect_language(job, cfg.default_language)
     console.print(f"[dim]{job.title} @ {job.company} — language: {job.language}[/dim]")
 
+    # Login-walled boards (LinkedIn/Indeed) can't be read without a session, so the
+    # CV/cover would be built from a "Sign in" page. Warn and let the user supply text.
+    wall = ("join linkedin", "sign in", "log in", "se connecter", "connexion")
+    if any(w in job.title.lower() for w in wall) or len(job.description) < 120:
+        console.print(
+            "[yellow]⚠ The page looks login-walled or empty (common on LinkedIn/"
+            "Indeed). The CV/cover would be built from this, not the real offer.\n"
+            "  → Prefer a direct ATS URL (Greenhouse/Lever/Workday/SmartRecruiters) "
+            "or Welcome to the Jungle for a reliable apply test.[/yellow]"
+        )
+
     _apply_one(cfg, job, score=None, cv_override=cv, with_cover=not no_cover)
 
 

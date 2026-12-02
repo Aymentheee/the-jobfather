@@ -34,7 +34,7 @@ class LocationCfg(BaseModel):
 class FiltersCfg(BaseModel):
     blacklist_keywords: list[str] = Field(default_factory=list)
     blacklist_companies: list[str] = Field(default_factory=list)
-    min_score: int = 70
+    min_score: int = 60
 
 
 class JobspyCfg(BaseModel):

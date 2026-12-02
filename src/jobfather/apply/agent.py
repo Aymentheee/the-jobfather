@@ -175,6 +175,9 @@ async def _apply_async(
 
 def apply_to_job(job: Job, cv_pdf: str, cover: str, cfg: Config) -> ApplyResult:
     """Synchronous entry point used by the CLI."""
-    if not Path(cv_pdf).exists():
+    cv_path = Path(cv_pdf).expanduser().resolve()
+    if not cv_path.exists():
         return ApplyResult(ERROR, f"CV PDF not found: {cv_pdf}")
-    return asyncio.run(_apply_async(job, cv_pdf, cover, cfg))
+    # Pass an ABSOLUTE path: the browser-use agent runs from its own workspace dir,
+    # so a relative "output/..." path would not resolve for the file upload.
+    return asyncio.run(_apply_async(job, str(cv_path), cover, cfg))
