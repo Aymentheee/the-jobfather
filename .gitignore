@@ -8,6 +8,7 @@ master_cv.tex
 .env
 google_credentials.json
 *credentials*.json
+.streamlit/secrets.toml
 
 # ============================================================
 # Generated output & local caches

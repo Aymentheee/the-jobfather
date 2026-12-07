@@ -81,14 +81,94 @@ def _offers_dataframe(store: JobStore) -> pd.DataFrame:
     return df
 
 
+_CSS = """
+<style>
+  /* ---- palette ---- */
+  :root { --jf-blue:#2563EB; --jf-blue-soft:#60A5FA; --jf-line:#DBEAFE; }
+
+  /* clean up Streamlit chrome */
+  #MainMenu, footer {visibility: hidden;}
+  header[data-testid="stHeader"] {background: transparent;}
+  .block-container {padding-top: 1.6rem; max-width: 1200px;}
+
+  /* soft light-blue page background */
+  .stApp {
+    background: linear-gradient(180deg, #EFF6FF 0%, #F7FAFF 38%, #FFFFFF 100%);
+  }
+
+  /* hero banner */
+  .jf-hero {
+    background: linear-gradient(120deg, #60A5FA 0%, #2563EB 100%);
+    color: #fff; padding: 22px 28px; border-radius: 18px; margin-bottom: 20px;
+    box-shadow: 0 10px 28px rgba(37,99,235,.22);
+  }
+  .jf-hero h1 {margin: 0; font-size: 1.7rem; font-weight: 700; letter-spacing:-.01em;}
+  .jf-hero p  {margin: 6px 0 0; opacity: .92; font-size: .97rem;}
+
+  /* KPI metric cards */
+  div[data-testid="stMetric"] {
+    background: #fff; border: 1px solid var(--jf-line); border-radius: 16px;
+    padding: 16px 18px; box-shadow: 0 2px 10px rgba(37,99,235,.06);
+  }
+  div[data-testid="stMetricValue"] {color: var(--jf-blue); font-weight: 700;}
+
+  /* buttons */
+  .stButton > button, .stDownloadButton > button {
+    border-radius: 11px; border: 1px solid var(--jf-line); font-weight: 600;
+  }
+
+  /* sidebar */
+  section[data-testid="stSidebar"] {
+    background: #EAF2FF; border-right: 1px solid var(--jf-line);
+  }
+
+  /* table card */
+  div[data-testid="stDataFrame"] {
+    border: 1px solid var(--jf-line); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 2px 10px rgba(37,99,235,.05);
+  }
+
+  /* inputs rounder */
+  div[data-baseweb="select"] > div, .stTextInput input, .stNumberInput input {
+    border-radius: 10px !important;
+  }
+</style>
+"""
+
+
+def _inject_css() -> None:
+    st.markdown(_CSS, unsafe_allow_html=True)
+
+
+def _hero() -> None:
+    st.markdown(
+        '<div class="jf-hero">'
+        "<h1>🎬 The Jobfather</h1>"
+        "<p>Trouvez, filtrez et préparez vos candidatures — proprement.</p>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def _metrics(store: JobStore) -> None:
+    counts = store.status_counts()
+    total = sum(counts.values())
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Offres en base", total)
+    c2.metric("Retenues", counts.get("scored", 0))
+    c3.metric("Préparées", counts.get("prepared", 0))
+    c4.metric("Candidatées", counts.get("applied", 0))
+
+
 def main() -> None:
-    st.title("🎬 The Jobfather — Offres")
-    st.caption("Scraping et listage des offres d'emploi")
+    _inject_css()
+    _hero()
 
     cfg = _load_config()
     if cfg is None:
         st.stop()
     store = _store(cfg.tracking.sqlite.db_path)
+    _metrics(store)
 
     # ---- Sidebar: scraping controls ----
     with st.sidebar:
