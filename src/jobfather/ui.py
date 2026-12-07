@@ -83,54 +83,79 @@ def _offers_dataframe(store: JobStore) -> pd.DataFrame:
 
 _CSS = """
 <style>
-  /* ---- palette ---- */
-  :root { --jf-blue:#2563EB; --jf-blue-soft:#60A5FA; --jf-line:#DBEAFE; }
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
-  /* clean up Streamlit chrome */
+  :root {
+    --black:#1a1a2e; --warm-white:#fdfcfa; --cream:#f8f7f4;
+    --gray-100:#eae9e4; --gray-200:#d8d6cf; --gray-500:#6b6862;
+    --gold:#b8963e; --gold-light:#c9a84f; --gold-dark:#9c7d33;
+    --gold-bg:rgba(184,150,62,.07); --gold-border:rgba(184,150,62,.22);
+    --radius:12px; --radius-lg:20px;
+    --shadow-md:0 4px 16px rgba(26,26,46,.06); --shadow-lg:0 14px 44px rgba(26,26,46,.10);
+  }
+
+  /* typography (icons keep their own font via explicit cascade) */
+  html, body, [data-testid="stAppViewContainer"], .stApp,
+  [data-testid="stSidebar"] {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  /* strip default chrome */
   #MainMenu, footer {visibility: hidden;}
   header[data-testid="stHeader"] {background: transparent;}
-  .block-container {padding-top: 1.6rem; max-width: 1200px;}
+  .block-container {padding-top: 1.4rem; max-width: 1180px;}
+  .stApp { background: var(--warm-white); color: var(--black); }
 
-  /* soft light-blue page background */
-  .stApp {
-    background: linear-gradient(180deg, #EFF6FF 0%, #F7FAFF 38%, #FFFFFF 100%);
-  }
-
-  /* hero banner */
+  /* hero banner — dark navy with gold accent */
   .jf-hero {
-    background: linear-gradient(120deg, #60A5FA 0%, #2563EB 100%);
-    color: #fff; padding: 22px 28px; border-radius: 18px; margin-bottom: 20px;
-    box-shadow: 0 10px 28px rgba(37,99,235,.22);
+    background: linear-gradient(135deg, #20203a 0%, #141318 100%);
+    border: 1px solid rgba(184,150,62,.28);
+    border-radius: var(--radius-lg); padding: 28px 34px; margin-bottom: 22px;
+    box-shadow: var(--shadow-lg);
   }
-  .jf-hero h1 {margin: 0; font-size: 1.7rem; font-weight: 700; letter-spacing:-.01em;}
-  .jf-hero p  {margin: 6px 0 0; opacity: .92; font-size: .97rem;}
+  .jf-hero h1 { margin:0; color:#fff; font-size:1.85rem; font-weight:800; letter-spacing:-.02em; }
+  .jf-hero h1 .gold { color: var(--gold-light); }
+  .jf-hero p { margin:9px 0 0; color:#b5b2aa; font-size:.98rem; font-weight:500; }
+  .jf-hero .rule { width:60px; height:3px; border-radius:3px; margin-top:15px;
+    background: linear-gradient(90deg, var(--gold), var(--gold-light)); }
 
   /* KPI metric cards */
   div[data-testid="stMetric"] {
-    background: #fff; border: 1px solid var(--jf-line); border-radius: 16px;
-    padding: 16px 18px; box-shadow: 0 2px 10px rgba(37,99,235,.06);
+    background:#fff; border:1px solid var(--gray-200); border-radius:16px;
+    padding:16px 18px; box-shadow: var(--shadow-md);
   }
-  div[data-testid="stMetricValue"] {color: var(--jf-blue); font-weight: 700;}
+  div[data-testid="stMetricLabel"] p {
+    color:var(--gray-500); font-weight:600; font-size:.78rem;
+    text-transform:uppercase; letter-spacing:.05em;
+  }
+  div[data-testid="stMetricValue"] { color:var(--gold); font-weight:800; }
 
-  /* buttons */
-  .stButton > button, .stDownloadButton > button {
-    border-radius: 11px; border: 1px solid var(--jf-line); font-weight: 600;
+  /* buttons — gold primary */
+  .stButton > button {
+    background:var(--gold); color:#fff; border:none; border-radius:var(--radius);
+    font-weight:600; box-shadow:0 2px 8px rgba(184,150,62,.25); transition:all .2s ease;
   }
+  .stButton > button:hover {
+    background:var(--gold-light); color:#fff; transform:translateY(-1px);
+    box-shadow:0 6px 18px rgba(184,150,62,.32);
+  }
+  .stDownloadButton > button {
+    background:#fff; color:var(--gold-dark); border:1px solid var(--gold-border);
+    border-radius:var(--radius); font-weight:600;
+  }
+  .stDownloadButton > button:hover { background:var(--gold-bg); color:var(--gold-dark); }
 
-  /* sidebar */
-  section[data-testid="stSidebar"] {
-    background: #EAF2FF; border-right: 1px solid var(--jf-line);
-  }
+  /* sidebar — warm cream */
+  section[data-testid="stSidebar"] { background:var(--cream); border-right:1px solid var(--gray-100); }
 
   /* table card */
   div[data-testid="stDataFrame"] {
-    border: 1px solid var(--jf-line); border-radius: 14px; overflow: hidden;
-    box-shadow: 0 2px 10px rgba(37,99,235,.05);
+    border:1px solid var(--gray-200); border-radius:14px; overflow:hidden; box-shadow: var(--shadow-md);
   }
 
-  /* inputs rounder */
+  /* rounded inputs */
   div[data-baseweb="select"] > div, .stTextInput input, .stNumberInput input {
-    border-radius: 10px !important;
+    border-radius:10px !important;
   }
 </style>
 """
@@ -143,8 +168,9 @@ def _inject_css() -> None:
 def _hero() -> None:
     st.markdown(
         '<div class="jf-hero">'
-        "<h1>🎬 The Jobfather</h1>"
+        '<h1>🎬 The <span class="gold">Jobfather</span></h1>'
         "<p>Trouvez, filtrez et préparez vos candidatures — proprement.</p>"
+        '<div class="rule"></div>'
         "</div>",
         unsafe_allow_html=True,
     )
