@@ -31,40 +31,13 @@ def _load_config(path: str) -> Config:
 
 
 def _collect(cfg: Config, extra_urls: list[str]) -> list[Job]:
-    """Run every enabled source plus any manual direct URLs."""
-    jobs: list[Job] = []
+    """Run every enabled source (jobspy / WTTJ / company boards / direct URLs)."""
+    from .pipeline import collect_offers
 
-    if cfg.sources.jobspy.enabled and cfg.search.keywords:
-        from .scraping.jobspy_source import JobSpySource
-
-        console.print("[cyan]• jobspy (LinkedIn/Indeed)…[/cyan]")
-        try:
-            jobs += JobSpySource(cfg.sources.jobspy, cfg.search.keywords).fetch()
-        except Exception as exc:
-            console.print(f"[yellow]  jobspy failed: {exc}[/yellow]")
-
-    if cfg.sources.wttj.enabled and cfg.search.keywords:
-        from .scraping.wttj import WttjSource
-
-        console.print("[cyan]• Welcome to the Jungle…[/cyan]")
-        try:
-            jobs += WttjSource(
-                cfg.sources.wttj, cfg.search.keywords, headless=cfg.browser.headless
-            ).fetch()
-        except Exception as exc:
-            console.print(f"[yellow]  WTTJ failed: {exc}[/yellow]")
-
-    direct_urls = list(cfg.sources.direct.urls) + list(extra_urls)
-    if direct_urls:
-        from .scraping.direct import fetch_direct
-
-        console.print(f"[cyan]• direct URLs ({len(direct_urls)})…[/cyan]")
-        for url in direct_urls:
-            try:
-                jobs.append(fetch_direct(url, headless=cfg.browser.headless))
-            except Exception as exc:
-                console.print(f"[yellow]  {url} failed: {exc}[/yellow]")
-
+    console.print("[cyan]• Collecte : jobspy · WTTJ · career boards · URLs…[/cyan]")
+    jobs, errors = collect_offers(cfg, extra_urls)
+    for e in errors:
+        console.print(f"[yellow]  {e}[/yellow]")
     return jobs
 
 

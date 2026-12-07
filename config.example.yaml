@@ -29,10 +29,23 @@ search:
     - "From mid-April 2027"
 
 location:
-  countries:                      # names/codes as each board expects
+  # All of Asia (East + Southeast + Gulf) — excluding South Asia per preference.
+  # jobspy sweeps one query per country; the LLM also enforces these.
+  countries:
     - "Singapore"
     - "Japan"
     - "South Korea"
+    - "Hong Kong"
+    - "Taiwan"
+    - "China"
+    - "Malaysia"
+    - "Indonesia"
+    - "Thailand"
+    - "Vietnam"
+    - "Philippines"
+    - "United Arab Emirates"
+    - "Saudi Arabia"
+    - "Qatar"
   cities: []                      # optional city filter
   remote: false
 
@@ -49,14 +62,34 @@ sources:
     sites: ["linkedin", "indeed"]
     results_wanted: 50
     hours_old: 168                # only offers posted within the last N hours
-    location: "Singapore"         # jobspy search location string
-    country_indeed: "Singapore"   # jobspy Indeed country
+    location: "Singapore"         # fallback when location.countries is empty
+    country_indeed: "Singapore"   # fallback Indeed country
     linkedin_fetch_description: true   # false = fewer LinkedIn 429 warnings, but no descriptions (worse scoring)
   wttj:                           # Welcome to the Jungle (dedicated Playwright scraper)
     enabled: true
     results_wanted: 30
   direct:                         # manual career-site URLs (Workday/Greenhouse/Lever/SmartRecruiters)
     urls: []                      # usually passed on the CLI, can be pinned here too
+  company_boards:                 # career boards of big companies (public ATS APIs, no key)
+    enabled: true                 # keeps only postings matching keywords AND an Asian location
+    max_per_company: 15
+    companies:
+      # ats: greenhouse | lever | smartrecruiters   (token = the company's board id)
+      - { name: "Grab",       ats: "smartrecruiters", token: "Grab" }
+      - { name: "Shopee/Sea", ats: "smartrecruiters", token: "Shopee" }
+      - { name: "Lazada",     ats: "smartrecruiters", token: "Lazada" }
+      - { name: "Rakuten",    ats: "smartrecruiters", token: "Rakuten" }
+      - { name: "Sony",       ats: "smartrecruiters", token: "Sony" }
+      - { name: "Panasonic",  ats: "smartrecruiters", token: "Panasonic" }
+      - { name: "Agoda",      ats: "greenhouse",      token: "agoda" }
+      - { name: "Coupang",    ats: "greenhouse",      token: "coupang" }
+      - { name: "PayPay",     ats: "greenhouse",      token: "paypay" }
+      - { name: "Krafton",    ats: "greenhouse",      token: "krafton" }
+      - { name: "Bybit",      ats: "greenhouse",      token: "bybit" }
+      - { name: "OKX",        ats: "greenhouse",      token: "okx" }
+      - { name: "Binance",    ats: "greenhouse",      token: "binance" }
+      - { name: "Nium",       ats: "lever",           token: "nium" }
+      - { name: "Ninja Van",  ats: "lever",           token: "ninjavan" }
 
 browser:                          # reuse a logged-in profile to keep sessions & dodge CAPTCHAs
   # NOTE: browser-use 1.0 is Chromium/Chrome only (NOT Firefox).

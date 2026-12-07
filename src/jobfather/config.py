@@ -56,10 +56,25 @@ class DirectCfg(BaseModel):
     urls: list[str] = Field(default_factory=list)
 
 
+class BoardCompany(BaseModel):
+    name: str
+    ats: str                      # greenhouse | lever | smartrecruiters
+    token: str                    # the company's ATS board id/slug
+
+
+class CompanyBoardsCfg(BaseModel):
+    """Career boards of big companies, queried via public ATS APIs."""
+
+    enabled: bool = False
+    max_per_company: int = 15     # cap postings kept per company
+    companies: list[BoardCompany] = Field(default_factory=list)
+
+
 class SourcesCfg(BaseModel):
     jobspy: JobspyCfg = Field(default_factory=JobspyCfg)
     wttj: WttjCfg = Field(default_factory=WttjCfg)
     direct: DirectCfg = Field(default_factory=DirectCfg)
+    company_boards: CompanyBoardsCfg = Field(default_factory=CompanyBoardsCfg)
 
 
 class BrowserCfg(BaseModel):

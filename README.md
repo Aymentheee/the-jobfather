@@ -30,7 +30,7 @@ It is 100% generic: a single `config.yaml` drives every rule (keywords, duration
 | Concern            | Tool |
 |--------------------|------|
 | Language / env     | Python 3.11+, [`uv`](https://docs.astral.sh/uv/) |
-| Job scraping       | `python-jobspy` (LinkedIn, Indeed) + dedicated Playwright scraper (WTTJ) + manual career URLs (Workday/Greenhouse/Lever/SmartRecruiters) |
+| Job scraping       | `python-jobspy` (LinkedIn, Indeed) + dedicated Playwright scraper (WTTJ) + **company career boards** via public ATS APIs (Greenhouse/Lever/SmartRecruiters) + manual career URLs |
 | Form filling       | `browser-use` (Playwright) against an existing Firefox/Chrome profile (`user_data_dir` / CDP) |
 | LLM (cheap, agnostic) | `litellm` — switch model via `.env` (default `gemini/gemini-flash-lite-latest` or `deepseek/deepseek-chat`) |
 | CV compilation     | `tectonic` (XeTeX) — output in `output/` |

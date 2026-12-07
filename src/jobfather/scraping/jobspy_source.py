@@ -24,9 +24,14 @@ def _clean(value) -> str | None:
 class JobSpySource(JobSource):
     name = "jobspy"
 
-    def __init__(self, cfg: JobspyCfg, keywords: list[str]) -> None:
+    def __init__(
+        self, cfg: JobspyCfg, keywords: list[str], countries: list[str] | None = None
+    ) -> None:
         self.cfg = cfg
         self.keywords = keywords or [""]
+        # Sweep every target country (one Indeed/LinkedIn query each); fall back
+        # to the single jobspy.location when no country list is given.
+        self.countries = countries or [cfg.location] or [""]
 
     def fetch(self) -> list[Job]:
         from jobspy import scrape_jobs  # lazy: heavy optional dependency
@@ -34,34 +39,38 @@ class JobSpySource(JobSource):
         jobs: list[Job] = []
         seen_urls: set[str] = set()
 
-        for term in self.keywords:
-            df = scrape_jobs(
-                site_name=self.cfg.sites,
-                search_term=term or None,
-                location=self.cfg.location or None,
-                results_wanted=self.cfg.results_wanted,
-                hours_old=self.cfg.hours_old or None,
-                country_indeed=self.cfg.country_indeed or None,
-                linkedin_fetch_description=self.cfg.linkedin_fetch_description,
-            )
-            if df is None or len(df) == 0:
-                continue
-
-            for rec in df.to_dict("records"):
-                url = _clean(rec.get("job_url")) or _clean(rec.get("job_url_direct"))
-                if not url or url in seen_urls:
-                    continue
-                seen_urls.add(url)
-                jobs.append(
-                    Job(
-                        platform=_clean(rec.get("site")) or "jobspy",
-                        title=_clean(rec.get("title")) or "(untitled)",
-                        company=_clean(rec.get("company")) or "(unknown)",
-                        url=url,
-                        description=_clean(rec.get("description")) or "",
-                        location=_clean(rec.get("location")),
-                        date_posted=_clean(rec.get("date_posted")),
-                        external_id=_clean(rec.get("id")),
+        for country in self.countries:
+            for term in self.keywords:
+                try:
+                    df = scrape_jobs(
+                        site_name=self.cfg.sites,
+                        search_term=term or None,
+                        location=country or self.cfg.location or None,
+                        results_wanted=self.cfg.results_wanted,
+                        hours_old=self.cfg.hours_old or None,
+                        country_indeed=country or self.cfg.country_indeed or None,
+                        linkedin_fetch_description=self.cfg.linkedin_fetch_description,
                     )
-                )
+                except Exception:
+                    continue  # unsupported country / transient error: skip, keep going
+                if df is None or len(df) == 0:
+                    continue
+
+                for rec in df.to_dict("records"):
+                    url = _clean(rec.get("job_url")) or _clean(rec.get("job_url_direct"))
+                    if not url or url in seen_urls:
+                        continue
+                    seen_urls.add(url)
+                    jobs.append(
+                        Job(
+                            platform=_clean(rec.get("site")) or "jobspy",
+                            title=_clean(rec.get("title")) or "(untitled)",
+                            company=_clean(rec.get("company")) or "(unknown)",
+                            url=url,
+                            description=_clean(rec.get("description")) or "",
+                            location=_clean(rec.get("location")),
+                            date_posted=_clean(rec.get("date_posted")),
+                            external_id=_clean(rec.get("id")),
+                        )
+                    )
         return jobs

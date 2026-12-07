@@ -27,9 +27,20 @@ def collect_offers(
         from .scraping.jobspy_source import JobSpySource
 
         try:
-            jobs += JobSpySource(cfg.sources.jobspy, cfg.search.keywords).fetch()
+            jobs += JobSpySource(
+                cfg.sources.jobspy, cfg.search.keywords, countries=cfg.location.countries
+            ).fetch()
         except Exception as exc:
             errors.append(f"jobspy: {exc}")
+
+    cb = cfg.sources.company_boards
+    if cb.enabled and cb.companies:
+        from .scraping.ats_boards import AtsBoardSource
+
+        try:
+            jobs += AtsBoardSource(cb, cfg.search.keywords, cfg.location.countries).fetch()
+        except Exception as exc:
+            errors.append(f"company_boards: {exc}")
 
     if cfg.sources.wttj.enabled and cfg.search.keywords:
         from .scraping.wttj import WttjSource
