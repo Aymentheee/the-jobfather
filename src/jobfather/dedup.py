@@ -91,6 +91,30 @@ class JobStore:
                  job.location, job.language, score, status),
             )
 
+    def list_seen(self, limit: int = 2000) -> list[dict]:
+        """Return cached offers, best score first (used by the UI table)."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM seen_jobs "
+                "ORDER BY (score IS NULL), score DESC, last_seen DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def list_applications(self, limit: int = 2000) -> list[dict]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM applications ORDER BY applied_at DESC LIMIT ?", (limit,)
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def status_counts(self) -> dict[str, int]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT status, COUNT(*) AS n FROM seen_jobs GROUP BY status"
+            ).fetchall()
+            return {r["status"]: r["n"] for r in rows}
+
     def update_status(self, job_hash: str, status: str) -> None:
         with self._conn() as conn:
             conn.execute(

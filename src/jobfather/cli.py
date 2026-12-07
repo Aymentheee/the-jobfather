@@ -458,5 +458,29 @@ def _sheets_tracker(cfg: Config):
     return SheetsTracker(cfg)
 
 
+@app.command()
+def ui(
+    config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
+    port: int = typer.Option(8501, "--port", "-p", help="Port for the web UI"),
+) -> None:
+    """Launch the local web UI (Streamlit) to scrape and browse offers."""
+    import os
+    import subprocess
+    import sys
+
+    ui_path = Path(__file__).parent / "ui.py"
+    env = os.environ.copy()
+    env["JOBFATHER_CONFIG"] = str(Path(config).resolve())
+    console.print(f"[cyan]The Jobfather UI → http://localhost:{port}  (Ctrl+C to stop)[/cyan]")
+    try:
+        subprocess.run(
+            [sys.executable, "-m", "streamlit", "run", str(ui_path),
+             "--server.port", str(port)],
+            env=env,
+        )
+    except KeyboardInterrupt:
+        pass
+
+
 if __name__ == "__main__":
     app()

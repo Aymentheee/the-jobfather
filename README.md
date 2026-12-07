@@ -83,6 +83,7 @@ CV PDF path, Status. Without credentials the step is skipped silently (SQLite st
 ## Usage (planned CLI)
 
 ```bash
+uv run jobfather ui                  # local web UI: scrape & browse offers (Streamlit)
 uv run jobfather scrape              # collect, dedup & score offers (0-100)
 uv run jobfather cv --url <URL>      # tailor master_cv.tex to one offer → output/*.pdf
 uv run jobfather prepare             # FREE: scrape → score → CV + cover letter per offer (no browser)
@@ -96,6 +97,16 @@ uv run jobfather run                 # full pipeline: scrape → score → CV �
 > `output/cover_<company>_<date>.txt` for each kept offer, so you submit them
 > yourself. This is the high-value part (per-offer tailoring) and stays within the
 > LLM free tier; only the token-heavy `apply` agent benefits from paid API limits.
+
+### Web UI
+
+```bash
+uv run jobfather ui          # opens http://localhost:8501
+```
+A local [Streamlit](https://streamlit.io/) app to **scrape and browse offers**: a
+sidebar button runs the scraper (with optional AI scoring), and the main table is
+filterable by score, platform, status, language and free-text search, with clickable
+links. You can also tailor a CV + cover letter for any listed offer right from the UI.
 
 ### Reusing your logged-in browser (Module 3)
 
