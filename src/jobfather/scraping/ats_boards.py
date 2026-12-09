@@ -19,6 +19,27 @@ from .base import JobSource
 _UA = {"User-Agent": "Mozilla/5.0 (jobfather)"}
 _TIMEOUT = 15
 
+# Domain → role-title synonyms. Lets a broad `target_domains` entry ("Data",
+# "Cybersecurity") catch the many title variants a company board actually uses,
+# instead of only the literal search keywords. Keyed by a substring of the domain.
+_DOMAIN_SYNONYMS = {
+    "data": [
+        "data analyst", "data scientist", "data engineer", "data analytics",
+        "analytics engineer", "analytics", "business intelligence", "bi analyst",
+        "machine learning", "ml engineer", "data science", "big data",
+    ],
+    "cyber": [
+        "cybersecurity", "cyber security", "security engineer", "security analyst",
+        "information security", "infosec", "soc analyst", "security operations",
+        "penetration test", "pentest", "threat", "vulnerability", "appsec",
+    ],
+    "security": [
+        "cybersecurity", "cyber security", "security engineer", "security analyst",
+        "information security", "infosec", "soc analyst", "security operations",
+        "penetration test", "pentest", "threat", "vulnerability", "appsec",
+    ],
+}
+
 # Major Asian cities → let "Seoul"/"Tokyo"-only locations match their country.
 _ASIA_CITIES = {
     "tokyo", "osaka", "kyoto", "yokohama", "fukuoka", "nagoya",          # Japan
@@ -51,9 +72,26 @@ def _strip_html(text: str) -> str:
 class AtsBoardSource(JobSource):
     name = "company_boards"
 
-    def __init__(self, cfg: CompanyBoardsCfg, keywords: list[str], countries: list[str]) -> None:
+    def __init__(
+        self,
+        cfg: CompanyBoardsCfg,
+        keywords: list[str],
+        countries: list[str],
+        domains: list[str] | None = None,
+    ) -> None:
         self.cfg = cfg
         self.keywords = [k.lower() for k in (keywords or [])]
+        # Title-match terms = the literal keywords PLUS role synonyms for each
+        # target domain, so big boards surface their real Data/Security titles.
+        terms = set(self.keywords)
+        for dom in (domains or []):
+            low = dom.lower()
+            for key, syns in _DOMAIN_SYNONYMS.items():
+                if key in low:
+                    terms.update(syns)
+        self.match_terms = sorted(terms)
+        # SmartRecruiters is queried with `q=`; use the domain synonyms there too.
+        self.query_terms = self.match_terms or [""]
         self.max_per = cfg.max_per_company
         self.loc_tokens = ({c.lower() for c in (countries or [])}
                            | _ASIA_CITIES | {"asia", "apac", "remote - asia"})
@@ -78,7 +116,7 @@ class AtsBoardSource(JobSource):
     # -- matching --------------------------------------------------------
     def _kw_match(self, title: str) -> bool:
         t = title.lower()
-        return (not self.keywords) or any(k in t for k in self.keywords)
+        return (not self.match_terms) or any(k in t for k in self.match_terms)
 
     def _loc_match(self, loc: str) -> bool:
         if not loc:
@@ -129,7 +167,7 @@ class AtsBoardSource(JobSource):
 
     def _smartrecruiters(self, comp: BoardCompany) -> list[Job]:
         out: list[Job] = []
-        for kw in (self.keywords or [""]):
+        for kw in self.query_terms:
             url = f"https://api.smartrecruiters.com/v1/companies/{comp.token}/postings?limit=100"
             if kw:
                 url += "&q=" + urllib.parse.quote(kw)

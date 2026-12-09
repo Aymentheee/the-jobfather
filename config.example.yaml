@@ -71,25 +71,44 @@ sources:
   direct:                         # manual career-site URLs (Workday/Greenhouse/Lever/SmartRecruiters)
     urls: []                      # usually passed on the CLI, can be pinned here too
   company_boards:                 # career boards of big companies (public ATS APIs, no key)
-    enabled: true                 # keeps only postings matching keywords AND an Asian location
-    max_per_company: 15
+    enabled: true                 # keeps only postings matching a target domain AND an Asian location
+    max_per_company: 15           # cap kept postings per company (title-matched to search.target_domains)
     companies:
       # ats: greenhouse | lever | smartrecruiters   (token = the company's board id)
-      - { name: "Grab",       ats: "smartrecruiters", token: "Grab" }
-      - { name: "Shopee/Sea", ats: "smartrecruiters", token: "Shopee" }
-      - { name: "Lazada",     ats: "smartrecruiters", token: "Lazada" }
-      - { name: "Rakuten",    ats: "smartrecruiters", token: "Rakuten" }
-      - { name: "Sony",       ats: "smartrecruiters", token: "Sony" }
-      - { name: "Panasonic",  ats: "smartrecruiters", token: "Panasonic" }
-      - { name: "Agoda",      ats: "greenhouse",      token: "agoda" }
-      - { name: "Coupang",    ats: "greenhouse",      token: "coupang" }
-      - { name: "PayPay",     ats: "greenhouse",      token: "paypay" }
-      - { name: "Krafton",    ats: "greenhouse",      token: "krafton" }
-      - { name: "Bybit",      ats: "greenhouse",      token: "bybit" }
-      - { name: "OKX",        ats: "greenhouse",      token: "okx" }
-      - { name: "Binance",    ats: "greenhouse",      token: "binance" }
-      - { name: "Nium",       ats: "lever",           token: "nium" }
-      - { name: "Ninja Van",  ats: "lever",           token: "ninjavan" }
+      # --- Greenhouse (big Asia-present tech / fintech / crypto) ---
+      - { name: "Agoda",         ats: "greenhouse", token: "agoda" }
+      - { name: "Coupang",       ats: "greenhouse", token: "coupang" }
+      - { name: "PayPay",        ats: "greenhouse", token: "paypay" }
+      - { name: "Krafton",       ats: "greenhouse", token: "krafton" }
+      - { name: "Bybit",         ats: "greenhouse", token: "bybit" }
+      - { name: "OKX",           ats: "greenhouse", token: "okx" }
+      - { name: "Binance",       ats: "greenhouse", token: "binance" }
+      - { name: "Stripe",        ats: "greenhouse", token: "stripe" }
+      - { name: "Databricks",    ats: "greenhouse", token: "databricks" }
+      - { name: "Cloudflare",    ats: "greenhouse", token: "cloudflare" }
+      - { name: "MongoDB",       ats: "greenhouse", token: "mongodb" }
+      - { name: "Datadog",       ats: "greenhouse", token: "datadog" }
+      - { name: "Airbnb",        ats: "greenhouse", token: "airbnb" }
+      - { name: "Coinbase",      ats: "greenhouse", token: "coinbase" }
+      - { name: "Roblox",        ats: "greenhouse", token: "roblox" }
+      - { name: "Figma",         ats: "greenhouse", token: "figma" }
+      - { name: "Affirm",        ats: "greenhouse", token: "affirm" }
+      - { name: "Robinhood",     ats: "greenhouse", token: "robinhood" }
+      - { name: "Ripple",        ats: "greenhouse", token: "ripple" }
+      - { name: "Moloco",        ats: "greenhouse", token: "moloco" }
+      - { name: "Wise",          ats: "greenhouse", token: "wise" }
+      # --- Lever ---
+      - { name: "Nium",          ats: "lever",      token: "nium" }
+      - { name: "Ninja Van",     ats: "lever",      token: "ninjavan" }
+      - { name: "CRED",          ats: "lever",      token: "cred" }
+      # --- SmartRecruiters (tokens are case-sensitive board ids) ---
+      - { name: "Grab",          ats: "smartrecruiters", token: "Grab" }
+      - { name: "Bosch",         ats: "smartrecruiters", token: "BoschGroup" }
+      - { name: "Delivery Hero", ats: "smartrecruiters", token: "DeliveryHero" }
+      - { name: "Carousell",     ats: "smartrecruiters", token: "CarousellGroup" }
+      - { name: "Western Digital", ats: "smartrecruiters", token: "WesternDigital" }
+      - { name: "NielsenIQ",     ats: "smartrecruiters", token: "NielsenIQ" }
+      - { name: "Experian",      ats: "smartrecruiters", token: "Experian" }
 
 browser:                          # reuse a logged-in profile to keep sessions & dodge CAPTCHAs
   # NOTE: browser-use 1.0 is Chromium/Chrome only (NOT Firefox).

@@ -38,7 +38,12 @@ def collect_offers(
         from .scraping.ats_boards import AtsBoardSource
 
         try:
-            jobs += AtsBoardSource(cb, cfg.search.keywords, cfg.location.countries).fetch()
+            jobs += AtsBoardSource(
+                cb,
+                cfg.search.keywords,
+                cfg.location.countries,
+                domains=cfg.search.target_domains,
+            ).fetch()
         except Exception as exc:
             errors.append(f"company_boards: {exc}")
 
