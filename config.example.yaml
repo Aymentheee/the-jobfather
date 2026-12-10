@@ -72,10 +72,12 @@ sources:
     urls: []                      # usually passed on the CLI, can be pinned here too
   company_boards:                 # career boards of big companies (public ATS APIs, no key)
     enabled: true                 # keeps only postings matching a target domain AND an Asian location
-    max_per_company: 15           # cap kept postings per company (title-matched to search.target_domains)
+    max_per_company: 0            # 0 = no cap (exhaustive); e.g. 20 to limit LLM scoring volume
     companies:
-      # ats: greenhouse | lever | smartrecruiters   (token = the company's board id)
-      # --- Greenhouse (big Asia-present tech / fintech / crypto) ---
+      # ats: greenhouse | lever | smartrecruiters | ashby | workable  (token = the board id)
+      # Every page of every target country is read; titles are matched to
+      # search.target_domains synonyms. Boards with no Asian role today cost one request.
+      # --- Greenhouse (big Asia-present tech / fintech / crypto / trading) ---
       - { name: "Agoda",         ats: "greenhouse", token: "agoda" }
       - { name: "Coupang",       ats: "greenhouse", token: "coupang" }
       - { name: "PayPay",        ats: "greenhouse", token: "paypay" }
@@ -97,10 +99,30 @@ sources:
       - { name: "Ripple",        ats: "greenhouse", token: "ripple" }
       - { name: "Moloco",        ats: "greenhouse", token: "moloco" }
       - { name: "Wise",          ats: "greenhouse", token: "wise" }
+      - { name: "Appier",        ats: "greenhouse", token: "appier" }
+      - { name: "Daangn (Karrot)", ats: "greenhouse", token: "daangn" }
+      - { name: "Netskope",      ats: "greenhouse", token: "netskope" }
+      - { name: "Sendbird",      ats: "greenhouse", token: "sendbird" }
+      - { name: "Tanium",        ats: "greenhouse", token: "tanium" }
+      - { name: "Riot Games",    ats: "greenhouse", token: "riotgames" }
+      - { name: "Point72",       ats: "greenhouse", token: "point72" }
+      - { name: "Jump Trading",  ats: "greenhouse", token: "jumptrading" }
+      - { name: "Tower Research Capital", ats: "greenhouse", token: "towerresearchcapital" }
+      - { name: "IMC Trading",   ats: "greenhouse", token: "imc" }
       # --- Lever ---
       - { name: "Nium",          ats: "lever",      token: "nium" }
       - { name: "Ninja Van",     ats: "lever",      token: "ninjavan" }
       - { name: "CRED",          ats: "lever",      token: "cred" }
+      - { name: "Lalamove",      ats: "lever",      token: "lalamove" }
+      - { name: "Crypto.com",    ats: "lever",      token: "crypto" }
+      - { name: "Animoca Brands", ats: "lever",     token: "animocabrands" }
+      # --- Ashby ---
+      - { name: "Airwallex",     ats: "ashby",      token: "airwallex" }
+      - { name: "OpenAI",        ats: "ashby",      token: "openai" }
+      - { name: "Notion",        ats: "ashby",      token: "notion" }
+      - { name: "Fireworks AI",  ats: "ashby",      token: "fireworks" }
+      # --- Workable ---
+      - { name: "Funding Societies", ats: "workable", token: "fundingsocieties" }
       # --- SmartRecruiters (tokens are case-sensitive board ids) ---
       - { name: "Grab",          ats: "smartrecruiters", token: "Grab" }
       - { name: "Bosch",         ats: "smartrecruiters", token: "BoschGroup" }
@@ -109,6 +131,8 @@ sources:
       - { name: "Western Digital", ats: "smartrecruiters", token: "WesternDigital" }
       - { name: "NielsenIQ",     ats: "smartrecruiters", token: "NielsenIQ" }
       - { name: "Experian",      ats: "smartrecruiters", token: "Experian" }
+      - { name: "Continental",   ats: "smartrecruiters", token: "Continental" }
+      - { name: "Ubisoft",       ats: "smartrecruiters", token: "Ubisoft2" }
 
 browser:                          # reuse a logged-in profile to keep sessions & dodge CAPTCHAs
   # NOTE: browser-use 1.0 is Chromium/Chrome only (NOT Firefox).

@@ -18,6 +18,7 @@ import streamlit as st
 from jobfather.config import Config
 from jobfather.dedup import JobStore
 from jobfather.models import Job
+from jobfather.scrape_runner import ScrapeManager
 
 CONFIG_PATH = os.environ.get("JOBFATHER_CONFIG", "config.yaml")
 ASSETS = Path(__file__).parent / "assets"
@@ -74,6 +75,12 @@ def inject_css() -> None:
 @st.cache_resource
 def get_store(db_path: str) -> JobStore:
     return JobStore(db_path)
+
+
+@st.cache_resource
+def get_scrape_manager() -> ScrapeManager:
+    """One background scraper per server, so a run survives page changes."""
+    return ScrapeManager()
 
 
 def load_config() -> Config:

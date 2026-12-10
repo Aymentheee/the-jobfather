@@ -13,7 +13,14 @@ import streamlit as st
 
 # Absolute imports: Streamlit runs this file as a standalone script (__main__),
 # so relative imports would fail. The `jobfather` package is installed in the env.
-from jobfather.ui_common import ASSETS, CONFIG_PATH, get_store, inject_css, load_config
+from jobfather.ui_common import (
+    ASSETS,
+    CONFIG_PATH,
+    get_scrape_manager,
+    get_store,
+    inject_css,
+    load_config,
+)
 
 st.set_page_config(page_icon="🎬", layout="wide")
 inject_css()
@@ -58,7 +65,22 @@ page = st.navigation(
 
 cfg = load_config()
 store = get_store(cfg.tracking.sqlite.db_path)
+manager = get_scrape_manager()
+
+
+@st.fragment(run_every="3s" if manager.current and manager.current.running else None)
+def scrape_badge() -> None:
+    """Background-scrape indicator, visible from every page."""
+    run = manager.current
+    if run is not None and run.running:
+        st.caption(f":material/autorenew: **Scraping en cours** — {run.phase}")
+    elif run is not None and run.finished_at is not None:
+        st.caption(f":material/check_circle: Dernier scraping : {run.phase.lower()} "
+                   f"à {run.finished_at:%H:%M}")
+
+
 with st.sidebar:
+    scrape_badge()
     total = sum(store.status_counts().values())
     st.caption(f":material/database: {total} offres en base · `{Path(CONFIG_PATH).name}`")
 

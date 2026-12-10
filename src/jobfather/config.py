@@ -58,7 +58,7 @@ class DirectCfg(BaseModel):
 
 class BoardCompany(BaseModel):
     name: str
-    ats: str                      # greenhouse | lever | smartrecruiters
+    ats: str                      # greenhouse | lever | smartrecruiters | ashby | workable
     token: str                    # the company's ATS board id/slug
 
 
@@ -66,7 +66,7 @@ class CompanyBoardsCfg(BaseModel):
     """Career boards of big companies, queried via public ATS APIs."""
 
     enabled: bool = False
-    max_per_company: int = 15     # cap postings kept per company
+    max_per_company: int = 0      # cap postings kept per company (0 = no cap, exhaustive)
     companies: list[BoardCompany] = Field(default_factory=list)
 
 

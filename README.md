@@ -30,7 +30,7 @@ It is 100% generic: a single `config.yaml` drives every rule (keywords, duration
 | Concern            | Tool |
 |--------------------|------|
 | Language / env     | Python 3.11+, [`uv`](https://docs.astral.sh/uv/) |
-| Job scraping       | `python-jobspy` (LinkedIn, Indeed) + dedicated Playwright scraper (WTTJ) + **company career boards** via public ATS APIs (Greenhouse/Lever/SmartRecruiters) + manual career URLs |
+| Job scraping       | `python-jobspy` (LinkedIn, Indeed) + dedicated Playwright scraper (WTTJ) + **company career boards** via public ATS APIs (Greenhouse/Lever/SmartRecruiters/Ashby/Workable — every page of every target country, ~50 big groups seeded) + manual career URLs |
 | Form filling       | `browser-use` (Playwright) against an existing Firefox/Chrome profile (`user_data_dir` / CDP) |
 | LLM (cheap, agnostic) | `litellm` — switch model via `.env` (default `gemini/gemini-flash-lite-latest` or `deepseek/deepseek-chat`) |
 | CV compilation     | `tectonic` (XeTeX) — output in `output/` |
@@ -109,7 +109,9 @@ light/dark theme via the ⋮ menu → Settings):
 - **Offres** — stats, score distribution chart, filters synced to the URL (shareable
   views), and a side drawer per offer (description, score reasons, prepare / mark as
   applied / skip).
-- **Scraper** — runs every enabled source, with optional AI scoring and a delay knob.
+- **Scraper** — runs every enabled source in the background (switching pages doesn't
+  interrupt it; a sidebar badge shows progress everywhere), with optional AI scoring,
+  a delay knob and a Stop button.
 - **Préparer** — free CV + cover letter for one offer, downloadable.
 - **Candidatures** — history of prepared, sent and skipped applications.
 

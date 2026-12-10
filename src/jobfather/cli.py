@@ -34,8 +34,9 @@ def _collect(cfg: Config, extra_urls: list[str]) -> list[Job]:
     """Run every enabled source (jobspy / WTTJ / company boards / direct URLs)."""
     from .pipeline import collect_offers
 
-    console.print("[cyan]• Collecte : jobspy · WTTJ · career boards · URLs…[/cyan]")
-    jobs, errors = collect_offers(cfg, extra_urls)
+    with console.status("Collecte : jobspy · career boards · WTTJ · URLs…") as status:
+        jobs, errors = collect_offers(cfg, extra_urls,
+                                      on_progress=lambda msg: status.update(f"Collecte : {msg}"))
     for e in errors:
         console.print(f"[yellow]  {e}[/yellow]")
     return jobs
