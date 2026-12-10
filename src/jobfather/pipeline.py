@@ -99,7 +99,8 @@ def score_and_store(
         else:
             keep = (not res.rejected) and res.score >= cfg.filters.min_score
             store.upsert_job(
-                job, score=res.score, status="scored" if keep else "rejected"
+                job, score=res.score, status="scored" if keep else "rejected",
+                reasons=res.reasons,
             )
             if keep:
                 kept.append((job, res.score, res.reasons))

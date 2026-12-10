@@ -1,13 +1,63 @@
+# The Jobfather — Kapsys-inspired art direction (Plus Jakarta Sans, gold, warm white).
+# Typography/colors/spacing live here (native theme) so they survive Streamlit upgrades.
+# [theme.light] + [theme.dark] enable the appearance toggle (menu ⋮ → Settings → Theme).
+
 [theme]
-base = "light"
-primaryColor = "#b8963e"
-backgroundColor = "#fdfcfa"
-secondaryBackgroundColor = "#f5f4f1"
+# Fonts — Plus Jakarta Sans everywhere; heavy, tight headings like Kapsys.
+font = "'Plus Jakarta Sans':https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+headingFont = "'Plus Jakarta Sans':https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+headingFontWeights = [800, 800, 700, 700, 600, 600]
+headingFontSizes = ["2.5rem", "1.7rem", "1.25rem", "1.05rem", "0.95rem", "0.85rem"]
+baseFontWeight = 450
+
+# Big gold stat numbers (the Kapsys "5,400 € / 300+ / 2 min / 100%" row).
+metricValueFontSize = "2.4rem"
+metricValueFontWeight = 800
+
+# Rounded, soft shapes.
+baseRadius = "14px"
+buttonRadius = "10px"
+showSidebarBorder = true
+
+paddingTop = "2rem"
+paddingBottom = "3rem"
+
+[theme.light]
+primaryColor = "#b8963e"               # gold — buttons, links, accents
+backgroundColor = "#fdfcfa"            # warm white
+secondaryBackgroundColor = "#f4f2ed"   # cream (cards, widgets)
+textColor = "#1a1a2e"                  # navy ink
+linkColor = "#9c7d33"
+borderColor = "#e7e4dc"
+chartCategoricalColors = ["#b8963e", "#1a1a2e", "#6b8fb5", "#c96f4a", "#7a9a6b", "#8a7fb0", "#9c7d33"]
+
+[theme.light.sidebar]
+backgroundColor = "#faf9f6"
+secondaryBackgroundColor = "#f1efe9"
 textColor = "#1a1a2e"
-font = "sans serif"
+linkColor = "#9c7d33"
+borderColor = "#e7e4dc"
+primaryColor = "#b8963e"
+
+[theme.dark]
+primaryColor = "#b8963e"
+backgroundColor = "#121218"            # Kapsys dark band
+secondaryBackgroundColor = "#1c1b24"
+textColor = "#ecebe6"
+linkColor = "#d4b462"
+borderColor = "#2c2b35"
+chartCategoricalColors = ["#c9a84f", "#e8e4d8", "#7fa6cc", "#d9845e", "#8fb27e", "#a59ad0", "#a8925a"]
+
+[theme.dark.sidebar]
+backgroundColor = "#16151c"
+secondaryBackgroundColor = "#201f28"
+textColor = "#ecebe6"
+linkColor = "#d4b462"
+borderColor = "#2c2b35"
+primaryColor = "#b8963e"
 
 [client]
-toolbarMode = "minimal"
+toolbarMode = "viewer"                 # keeps the ⋮ menu (theme toggle), hides dev tools
 
 [browser]
 gatherUsageStats = false

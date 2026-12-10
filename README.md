@@ -103,10 +103,15 @@ uv run jobfather run                 # full pipeline: scrape → score → CV �
 ```bash
 uv run jobfather ui          # opens http://localhost:8501
 ```
-A local [Streamlit](https://streamlit.io/) app to **scrape and browse offers**: a
-sidebar button runs the scraper (with optional AI scoring), and the main table is
-filterable by score, platform, status, language and free-text search, with clickable
-links. You can also tailor a CV + cover letter for any listed offer right from the UI.
+A local multipage [Streamlit](https://streamlit.io/) app (Kapsys-inspired look,
+light/dark theme via the ⋮ menu → Settings):
+
+- **Offres** — stats, score distribution chart, filters synced to the URL (shareable
+  views), and a side drawer per offer (description, score reasons, prepare / mark as
+  applied / skip).
+- **Scraper** — runs every enabled source, with optional AI scoring and a delay knob.
+- **Préparer** — free CV + cover letter for one offer, downloadable.
+- **Candidatures** — history of prepared, sent and skipped applications.
 
 ### Reusing your logged-in browser (Module 3)
 

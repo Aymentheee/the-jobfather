@@ -25,7 +25,9 @@ CREATE TABLE IF NOT EXISTS seen_jobs (
     score       INTEGER,
     status      TEXT DEFAULT 'new',
     first_seen  TEXT DEFAULT (datetime('now')),
-    last_seen   TEXT DEFAULT (datetime('now'))
+    last_seen   TEXT DEFAULT (datetime('now')),
+    description TEXT,
+    reasons     TEXT
 );
 CREATE TABLE IF NOT EXISTS applications (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -52,6 +54,11 @@ class JobStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._conn() as conn:
             conn.executescript(_SCHEMA)
+            # Databases created before the UI detail drawer lack these columns.
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(seen_jobs)")}
+            for col in ("description", "reasons"):
+                if col not in cols:
+                    conn.execute(f"ALTER TABLE seen_jobs ADD COLUMN {col} TEXT")
 
     @contextmanager
     def _conn(self):
@@ -71,7 +78,11 @@ class JobStore:
             return row is not None
 
     def upsert_job(
-        self, job: Job, score: int | None = None, status: str = "new"
+        self,
+        job: Job,
+        score: int | None = None,
+        status: str = "new",
+        reasons: str | None = None,
     ) -> None:
         h = job.dedup_hash()
         with self._conn() as conn:
@@ -79,16 +90,19 @@ class JobStore:
                 """
                 INSERT INTO seen_jobs
                     (job_hash, platform, external_id, url, title, company,
-                     location, language, score, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     location, language, score, status, description, reasons)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(job_hash) DO UPDATE SET
-                    score     = COALESCE(excluded.score, seen_jobs.score),
-                    status    = excluded.status,
-                    language  = COALESCE(excluded.language, seen_jobs.language),
-                    last_seen = datetime('now')
+                    score       = COALESCE(excluded.score, seen_jobs.score),
+                    status      = excluded.status,
+                    language    = COALESCE(excluded.language, seen_jobs.language),
+                    description = COALESCE(excluded.description, seen_jobs.description),
+                    reasons     = COALESCE(excluded.reasons, seen_jobs.reasons),
+                    last_seen   = datetime('now')
                 """,
                 (h, job.platform, job.external_id, job.url, job.title, job.company,
-                 job.location, job.language, score, status),
+                 job.location, job.language, score, status,
+                 job.description or None, reasons or None),
             )
 
     def list_seen(self, limit: int = 2000) -> list[dict]:

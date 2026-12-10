@@ -91,7 +91,8 @@ def scrape(
                 continue
             keep = (not res.rejected) and res.score >= cfg.filters.min_score
             store.upsert_job(
-                job, score=res.score, status="scored" if keep else "rejected"
+                job, score=res.score, status="scored" if keep else "rejected",
+                reasons=res.reasons,
             )
             if keep:
                 kept.append((job, res.score, res.reasons))
@@ -306,7 +307,8 @@ def run(
             if r.error:
                 continue  # don't cache transient failures; retry next run
             keep = (not r.rejected) and r.score >= cfg.filters.min_score
-            store.upsert_job(job, score=r.score, status="scored" if keep else "rejected")
+            store.upsert_job(job, score=r.score, status="scored" if keep else "rejected",
+                             reasons=r.reasons)
             if keep:
                 kept.append((job, r.score))
     kept.sort(key=lambda t: t[1], reverse=True)
@@ -400,7 +402,8 @@ def prepare(
                     n_errored += 1
                     continue
                 keep = (not r.rejected) and r.score >= cfg.filters.min_score
-                store.upsert_job(job, score=r.score, status="scored" if keep else "rejected")
+                store.upsert_job(job, score=r.score, status="scored" if keep else "rejected",
+                                 reasons=r.reasons)
                 if keep:
                     kept.append((job, r.score))
                 else:
