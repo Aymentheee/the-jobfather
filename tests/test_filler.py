@@ -107,7 +107,10 @@ def test_filled_tab_stays_open_in_users_chrome(cv, tmp_path):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        chrome = subprocess.Popen([exe, "--headless=new", f"--remote-debugging-port={port}",
+        # --no-sandbox: Ubuntu 24.04 CI runners block Chrome's user-namespace sandbox
+        # (Playwright adds it itself; this browser is launched by hand).
+        chrome = subprocess.Popen([exe, "--headless=new", "--no-sandbox",
+                                   f"--remote-debugging-port={port}",
                                    f"--user-data-dir={tmp_path / 'profile'}", "about:blank"],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:

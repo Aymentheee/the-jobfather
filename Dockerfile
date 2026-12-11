@@ -18,10 +18,10 @@ ENV PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
     PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 
-# Runtime libraries of tectonic's glibc build (fonts, shaping, unicode, TLS).
+# tectonic's glibc build links libstdc++ and graphite2; fontconfig for system fonts.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl fontconfig \
-       libfontconfig1 libfreetype6 libgraphite2-3 libharfbuzz0b libicu72 libpng16-16 libssl3 \
+       libgraphite2-3 libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /usr/local/bin/uv

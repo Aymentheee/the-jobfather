@@ -9,9 +9,9 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10
         with:
           python-version: "3.12"
           enable-cache: true
@@ -29,15 +29,23 @@ jobs:
         run: uv run playwright install --with-deps chromium
 
       - name: Tests
-        run: uv run pytest -q
+        run: |
+          set -o pipefail
+          uv run pytest -q -rfE 2>&1 | tee pytest.log
+
+      - name: Report test failures
+        if: failure()
+        run: .github/annotate-tail.sh pytest.log Tests
 
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build image
-        run: docker build -t jobfather .
+        run: |
+          set -o pipefail
+          docker build --progress=plain -t jobfather . 2>&1 | tee build.log
 
       - name: CLI and LaTeX engine run
         run: |
@@ -51,3 +59,7 @@ jobs:
           for i in $(seq 1 30); do curl -sf localhost:8501/_stcore/health && break; sleep 2; done
           curl -sf localhost:8501/_stcore/health
           docker logs jf
+
+      - name: Report build failure
+        if: failure()
+        run: .github/annotate-tail.sh build.log "Docker build"
