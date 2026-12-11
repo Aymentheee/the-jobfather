@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .config import Config
+from .geo import geo_filter
 from .llm import LLMClient
 from .models import Job, ScoredJob, ScoreResult
 
@@ -67,10 +68,13 @@ class Scorer:
     def __init__(self, cfg: Config, llm: LLMClient | None = None) -> None:
         self.cfg = cfg
         self.llm = llm or LLMClient()
+        self.geo = geo_filter(cfg.location)
 
     # -- cheap pre-filter (no LLM call) ----------------------------------
     def hard_rejected(self, job: Job) -> str | None:
         """Return a rejection reason, or None if the offer passes."""
+        if self.geo.classify(job.location) == "excluded":
+            return f"Lieu exclu : {job.location}"
         haystack = f"{job.title} {job.description}".lower()
         for kw in self.cfg.filters.blacklist_keywords:
             if kw.lower() in haystack:
@@ -94,7 +98,9 @@ class Scorer:
             f"- Contract types: {', '.join(s.contract_types) or 'any'}\n"
             f"- Duration: {duration}\n"
             f"- Availability windows: {', '.join(s.availability) or 'any'}\n"
-            f"- Countries: {', '.join(loc.countries) or 'any'}\n"
+            f"- Countries: {', '.join(self.geo.countries) or 'any'}\n"
+            f"- Excluded places: "
+            f"{', '.join(loc.exclude_countries + loc.exclude_locations) or 'none'}\n"
             f"- Cities: {', '.join(loc.cities) or 'any'}\n"
             f"- Remote acceptable: {loc.remote}"
         )

@@ -20,6 +20,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 
 from ..config import BoardCompany, CompanyBoardsCfg
+from ..geo import GeoFilter
 from ..models import Job
 from .base import JobSource
 
@@ -51,39 +52,6 @@ _DOMAIN_SYNONYMS = {
     ],
 }
 
-# Major Asian cities → let "Seoul"/"Tokyo"-only locations match their country.
-_ASIA_CITIES = {
-    "tokyo", "osaka", "kyoto", "yokohama", "fukuoka", "nagoya",          # Japan
-    "seoul", "busan", "incheon", "pangyo", "seongnam",                  # Korea
-    "singapore",                                                        # Singapore
-    "hong kong", "kowloon",                                             # Hong Kong
-    "taipei", "taichung", "kaohsiung", "hsinchu",                       # Taiwan
-    "shanghai", "beijing", "shenzhen", "guangzhou", "hangzhou", "chengdu",
-    "suzhou", "wuhan", "nanjing", "xi'an", "dalian",                    # China
-    "kuala lumpur", "penang", "cyberjaya", "petaling", "johor",         # Malaysia
-    "jakarta", "bandung", "surabaya", "tangerang",                      # Indonesia
-    "bangkok", "chiang mai",                                            # Thailand
-    "ho chi minh", "hanoi", "da nang", "saigon",                        # Vietnam
-    "manila", "cebu", "makati", "taguig", "bgc", "pasig",               # Philippines
-    "dubai", "abu dhabi", "sharjah",                                    # UAE
-    "riyadh", "jeddah", "doha", "kuwait city", "manama", "muscat",      # Gulf
-}
-
-# Country name → ISO-3166 alpha-2 (SmartRecruiters filters server-side by code).
-_ISO2 = {
-    "singapore": "sg", "japan": "jp", "south korea": "kr", "korea": "kr",
-    "hong kong": "hk", "taiwan": "tw", "china": "cn", "malaysia": "my",
-    "indonesia": "id", "thailand": "th", "vietnam": "vn", "viet nam": "vn",
-    "philippines": "ph", "united arab emirates": "ae", "uae": "ae",
-    "saudi arabia": "sa", "qatar": "qa", "kuwait": "kw", "bahrain": "bh", "oman": "om",
-    "australia": "au", "new zealand": "nz", "india": "in", "france": "fr",
-    "germany": "de", "united kingdom": "gb", "uk": "gb", "spain": "es", "italy": "it",
-    "netherlands": "nl", "belgium": "be", "switzerland": "ch", "ireland": "ie",
-    "portugal": "pt", "sweden": "se", "poland": "pl", "canada": "ca",
-    "united states": "us", "usa": "us", "brazil": "br", "mexico": "mx",
-}
-
-
 def _get_json(url: str):
     req = urllib.request.Request(url, headers=_UA)
     with urllib.request.urlopen(req, timeout=_TIMEOUT) as r:
@@ -114,6 +82,7 @@ class AtsBoardSource(JobSource):
         keywords: list[str],
         countries: list[str],
         domains: list[str] | None = None,
+        geo: GeoFilter | None = None,
     ) -> None:
         self.cfg = cfg
         self.keywords = [k.lower() for k in (keywords or [])]
@@ -127,10 +96,10 @@ class AtsBoardSource(JobSource):
                     terms.update(syns)
         self.match_terms = sorted(terms)
         self.max_per = cfg.max_per_company  # 0 = no cap
-        self.loc_tokens = ({c.lower() for c in (countries or [])}
-                           | _ASIA_CITIES | {"asia", "apac", "remote - asia"})
-        self.country_codes = sorted({_ISO2[c.lower()] for c in (countries or [])
-                                     if c.lower() in _ISO2})
+        # Where: countries (+ their aliases / major cities), region labels such as
+        # "APAC", minus exclusions — see jobfather.geo.
+        self.geo = geo or GeoFilter.build(countries or [])
+        self.country_codes = self.geo.iso_codes
 
     def fetch(
         self,
@@ -158,8 +127,7 @@ class AtsBoardSource(JobSource):
         return (not self.match_terms) or any(k in t for k in self.match_terms)
 
     def _loc_match(self, loc: str) -> bool:
-        low = (loc or "").lower()
-        return bool(low) and any(tok in low for tok in self.loc_tokens)
+        return self.geo.classify(loc) == "allowed"
 
     def _keep(self, title: str, loc: str) -> bool:
         return self._kw_match(title) and self._loc_match(loc)
@@ -249,7 +217,8 @@ class AtsBoardSource(JobSource):
                     country_ok = bool(self.country_codes) and loc.get("country") in self.country_codes
                     if pid in seen or not self._kw_match(title):
                         continue
-                    if not (country_ok or self._loc_match(locstr)):
+                    if self.geo.classify(locstr) == "excluded" or not (
+                            country_ok or self._loc_match(locstr)):
                         continue
                     seen.add(pid)
                     out.append(_Posting(

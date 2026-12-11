@@ -46,6 +46,14 @@ location:
     - "United Arab Emirates"
     - "Saudi Arabia"
     - "Qatar"
+  regions: []                     # presets adding all their countries, e.g. ["Asie de l'Est",
+                                  # "Europe de l'Ouest"] (see Paramètres → Zones)
+  exclude_countries:              # removed from regions and from multi-country offers
+    - "India"
+    - "Bangladesh"
+    - "Sri Lanka"
+    - "Pakistan"
+  exclude_locations: []           # cities / free text to drop, e.g. ["Shenzhen"]
   cities: []                      # optional city filter
   remote: false
 

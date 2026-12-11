@@ -8,14 +8,11 @@ import pandas as pd
 import streamlit as st
 
 from jobfather.boards import ATS
+from jobfather.geo import COUNTRIES, REGIONS
 from jobfather.notify import channels, send
 from jobfather.settings_io import flow_boards, load_raw, save, set_path
 from jobfather.ui_common import CONFIG_PATH, load_config, page_header, section
 
-COUNTRIES = ["Singapore", "Japan", "South Korea", "Hong Kong", "Taiwan", "China", "Malaysia",
-             "Indonesia", "Thailand", "Vietnam", "Philippines", "United Arab Emirates",
-             "Saudi Arabia", "Qatar", "Australia", "France", "Germany", "United Kingdom",
-             "Canada", "United States"]
 CONTRACTS = ["internship", "apprenticeship", "cdi", "cdd", "freelance"]
 
 cfg = load_config()
@@ -26,8 +23,8 @@ page_header("Réglages", 'Paramètres de <span class="gold">recherche.</span>',
             "conservés et la configuration est validée avant d'être enregistrée.")
 
 with st.form("settings"):
-    t_search, t_sources, t_scoring, t_alerts = st.tabs(
-        ["Recherche", "Sources", "Scoring", "Alertes & candidature"])
+    t_search, t_zones, t_sources, t_scoring, t_alerts = st.tabs(
+        ["Recherche", "Zones", "Sources", "Scoring", "Alertes & candidature"])
     with t_search:
         keywords = st.multiselect("Mots-clés de recherche", s.keywords, default=s.keywords,
                                   accept_new_options=True, placeholder="Ajoute un mot-clé")
@@ -41,8 +38,22 @@ with st.form("settings"):
         dmin = c1.number_input("Durée min (semaines)", 0, 104, s.duration_weeks.min, 1)
         dmax = c2.number_input("Durée max (semaines)", 0, 104, s.duration_weeks.max, 1)
         availability = st.text_area("Disponibilités (une par ligne)", "\n".join(s.availability))
-        countries = st.multiselect("Pays", sorted(set(COUNTRIES) | set(loc.countries)),
-                                   default=loc.countries, accept_new_options=True)
+    with t_zones:
+        regions = st.multiselect("Régions entières", list(REGIONS),
+                                 default=[r for r in loc.regions if r in REGIONS],
+                                 help="Chaque région ajoute tous ses pays à la recherche.")
+        countries = st.multiselect("Pays à ajouter", sorted(set(COUNTRIES) | set(loc.countries)),
+                                   default=loc.countries, accept_new_options=True,
+                                   placeholder="Tape un pays (même hors liste)")
+        excl_countries = st.multiselect(
+            "Pays exclus", sorted(set(COUNTRIES) | set(loc.exclude_countries)),
+            default=loc.exclude_countries, accept_new_options=True,
+            help="Retirés des régions choisies et des offres multi-pays (ex. « APAC, Bangalore »).")
+        excl_places = st.multiselect(
+            "Villes ou lieux exclus", loc.exclude_locations, default=loc.exclude_locations,
+            accept_new_options=True, placeholder="ex. Shenzhen, Remote - India")
+        covered = loc.effective_countries()
+        st.caption(f"Actuellement couverts ({len(covered)}) : " + (", ".join(covered) or "aucun"))
     with t_sources:
         jobspy_on = st.toggle("LinkedIn & Indeed (jobspy)", src.jobspy.enabled)
         c1, c2 = st.columns(2)
@@ -94,6 +105,9 @@ if saved:
         ("search", "duration_weeks", "max"): int(dmax) if dmax else None,
         ("search", "availability"): [x.strip() for x in availability.splitlines() if x.strip()],
         ("location", "countries"): countries,
+        ("location", "regions"): regions,
+        ("location", "exclude_countries"): excl_countries,
+        ("location", "exclude_locations"): excl_places,
         ("sources", "jobspy", "enabled"): jobspy_on,
         ("sources", "jobspy", "results_wanted"): int(results),
         ("sources", "jobspy", "hours_old"): int(hours),

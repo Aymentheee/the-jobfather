@@ -27,8 +27,17 @@ class SearchCfg(BaseModel):
 
 class LocationCfg(BaseModel):
     countries: list[str] = Field(default_factory=list)
+    regions: list[str] = Field(default_factory=list)        # presets, see jobfather.geo.REGIONS
+    exclude_countries: list[str] = Field(default_factory=list)
+    exclude_locations: list[str] = Field(default_factory=list)  # cities / free text to drop
     cities: list[str] = Field(default_factory=list)
     remote: bool = False
+
+    def effective_countries(self) -> list[str]:
+        """Countries searched: listed ones + region presets, minus exclusions."""
+        from .geo import geo_filter
+
+        return geo_filter(self).countries
 
 
 class FiltersCfg(BaseModel):

@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable
 
 from .config import Config
 from .dedup import JobStore
+from .geo import geo_filter
 from .models import Job
 from .scoring import TRIAGE_REASON, Scorer, detect_language
 
@@ -36,12 +37,14 @@ def collect_offers(
     def stopped() -> bool:
         return bool(should_stop and should_stop())
 
+    geo = geo_filter(cfg.location)  # countries + regions, minus exclusions
+
     if cfg.sources.jobspy.enabled and cfg.search.keywords and not stopped():
         from .scraping.jobspy_source import JobSpySource
 
         try:
             jobs += JobSpySource(
-                cfg.sources.jobspy, cfg.search.keywords, countries=cfg.location.countries
+                cfg.sources.jobspy, cfg.search.keywords, countries=geo.countries
             ).fetch(on_progress=report("LinkedIn & Indeed"), should_stop=should_stop)
         except Exception as exc:
             errors.append(f"jobspy: {exc}")
@@ -54,8 +57,9 @@ def collect_offers(
             jobs += AtsBoardSource(
                 cb,
                 cfg.search.keywords,
-                cfg.location.countries,
+                geo.countries,
                 domains=cfg.search.target_domains,
+                geo=geo,
             ).fetch(on_progress=report("Career boards"), should_stop=should_stop)
         except Exception as exc:
             errors.append(f"company_boards: {exc}")
