@@ -26,51 +26,63 @@ st.set_page_config(page_icon="🎬", layout="wide")
 inject_css()
 
 logo = "logo_dark.svg" if st.context.theme.type == "dark" else "logo_light.svg"
-st.logo(str(ASSETS / logo), size="large")
+# Full wordmark in the open sidebar; a compact monogram once it is collapsed (the
+# collapsed sidebar becomes an icon rail, see ui_common._CSS). Page tooltips start
+# with the page name, which the rail otherwise only shows as an icon.
+st.logo(str(ASSETS / logo), size="large", icon_image=str(ASSETS / "logo_mark.png"),
+        icon_size=44)
 
 page = st.navigation(
     [
         st.Page(
+            "app_pages/home.py",
+            title="Accueil",
+            icon=":material/home:",
+            default=True,
+            help="**Accueil** — vue d'ensemble : meilleures offres, chiffres clés, répartition "
+                 "des scores et activité des 30 derniers jours.",
+        ),
+        st.Page(
             "app_pages/offers.py",
             title="Offres",
             icon=":material/work:",
-            default=True,
-            help="Toutes les offres collectées : stats, répartition des scores, filtres "
-                 "partageables par URL et fiche détaillée de chaque offre.",
+            url_path="offres",
+            help="**Offres** — toutes les offres collectées : filtres partageables par URL, "
+                 "export CSV et fiche détaillée de chaque offre.",
         ),
         st.Page(
             "app_pages/scrape.py",
             title="Scraper",
             icon=":material/travel_explore:",
-            help="Lance une collecte LinkedIn, Indeed, WTTJ et career boards, puis le "
+            help="**Scraper** — lance une collecte LinkedIn, Indeed, WTTJ et career boards, puis le "
                  "scoring IA des nouvelles offres.",
         ),
         st.Page(
             "app_pages/prepare.py",
             title="Préparer",
             icon=":material/edit_document:",
-            help="Génère gratuitement un CV LaTeX adapté et une lettre pour une offre, "
+            help="**Préparer** — génère gratuitement un CV LaTeX adapté et une lettre pour une offre, "
                  "à envoyer toi-même. Aucun navigateur automatisé.",
         ),
         st.Page(
             "app_pages/applications.py",
             title="Candidatures",
             icon=":material/assignment_turned_in:",
-            help="Relances, avancement de chaque candidature (envoyée, entretien, offre) et "
+            help="**Candidatures** — relances, avancement de chaque candidature (envoyée, entretien, offre) et "
                  "préparation des entretiens.",
         ),
         st.Page(
             "app_pages/profile.py",
             title="Profil",
             icon=":material/person:",
-            help="Enrichis ton profil (seule source de faits des CV) en important plusieurs "
+            help="**Profil** — enrichis ton profil (seule source de faits des CV) en important plusieurs "
                  "CV ou en ajoutant expériences et projets à la main.",
         ),
         st.Page(
             "app_pages/settings.py",
             title="Paramètres",
             icon=":material/tune:",
-            help="Mots-clés, pays, sources, career boards, scoring et alertes : modifie "
+            help="**Paramètres** — mots-clés, pays, sources, career boards, scoring et alertes : modifie "
                  "config.yaml sans quitter l'interface.",
         ),
     ],

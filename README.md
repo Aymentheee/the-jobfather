@@ -8,7 +8,7 @@ Open-source toolkit to **automate the job/internship search, tailor a LaTeX CV p
 
 It is 100% generic: a single `config.yaml` drives every rule (keywords, domains, duration, countries, contract type, exclusions, language, browser, alerts), so the same codebase handles very different searches (e.g. a 5–9 week Data/Cybersecurity internship in Asia, or a Psychology internship in France) with **no code change**.
 
-![Offres page](docs/screenshots/offers.png)
+![Accueil](docs/screenshots/offers.png)
 
 ---
 
@@ -37,9 +37,9 @@ uv run jobfather ui          # http://localhost:8501
 | ![Scraper](docs/screenshots/scrape.png) | ![Candidatures](docs/screenshots/applications.png) |
 | **Scraper** — runs in the background (switch pages freely), live progress, Stop button, add a company's career board in one click. | **Candidatures** — reminders, pipeline board / editable table, interview prep. |
 | ![Offres table](docs/screenshots/offers-table.png) | ![Paramètres](docs/screenshots/settings.png) |
-| **Offres** — filters synced to the URL (rejected / expired hidden by default), CSV export, side drawer per offer (description, score reasons, prepare CV + letter, pre-fill the form). | **Paramètres** — search, zones (regions, exclusions), sources, boards, scoring and alerts; edits `config.yaml` with comments kept, validated before saving. |
+| **Offres** — its own page, straight to the table: filters synced to the URL (rejected / expired hidden by default), CSV export, side drawer per offer (description, score reasons, prepare CV + letter, pre-fill the form). | **Paramètres** — search, zones (regions, exclusions), sources, boards, scoring and alerts; edits `config.yaml` with comments kept, validated before saving. |
 | ![Analyse](docs/screenshots/analytics.png) | ![Profil](docs/screenshots/profile.png) |
-| **Analyse** — score distribution per source and 30-day activity; the Scraper page keeps the history of every collection (UI and daily `watch`). | **Profil** — import several CVs, review the proposed additions, add entries by hand, edit the YAML. |
+| **Accueil** (landing page) — best offers, key figures, score distribution per source and 30-day activity; the Scraper page keeps the history of every collection (UI and daily `watch`). | **Profil** — import several CVs, review the proposed additions, add entries by hand, edit the YAML. |
 
 Light and dark themes (⋮ menu → Settings → Theme). The look follows a gold/warm design system (Plus Jakarta Sans).
 

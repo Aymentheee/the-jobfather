@@ -350,6 +350,58 @@ _CSS = """
   [data-testid="stSidebarNav"] a[aria-current="page"] { border-left-color: var(--jf-gold); }
   [data-testid="stSidebarNav"] a[aria-current="page"] span { font-weight: 600; }
 
+  /* ---- collapsed sidebar = icon rail (desktop) ----
+     Streamlit hides a collapsed sidebar off-screen (data-collapsed="true"); keep a
+     narrow rail of page icons instead, so navigation stays one click away. The
+     header's logo mark (44px, centred: (72 - 44) / 2) tops the rail and the expand button sits at its foot
+     (both header elements only exist while the sidebar is collapsed). */
+  @media (min-width: 768px) {
+    section[data-testid="stSidebar"][data-collapsed="true"] {
+      width: 4.5rem !important; min-width: 4.5rem !important; max-width: 4.5rem !important;
+      transform: none !important; visibility: visible !important; overflow: hidden;
+      z-index: 999980;               /* under the header, whose monogram overlays the rail */
+    }
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarHeader"] {
+      visibility: hidden;            /* keeps its height: icons start below the monogram */
+    }
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarUserContent"],
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavSeparator"],
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarResizeHandle"] {
+      display: none !important;
+    }
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] span[label] {
+      /* page names hidden visually only: screen readers still announce them */
+      position: absolute !important; width: 1px; height: 1px; overflow: hidden;
+      clip-path: inset(50%); white-space: nowrap;
+    }
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarContent"] {
+      padding-left: 0 !important; padding-right: 0 !important;
+    }
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNav"],
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavItems"] {
+      width: 100%; padding: 0 !important;
+    }
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] {
+      width: 2.75rem; height: 2.75rem; margin: .25rem auto; padding: 0;
+      justify-content: center; align-items: center; border-left: 0; border-radius: 12px;
+    }
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"]:hover,
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"][aria-current="page"] {
+      background: var(--jf-gold-bg);
+    }
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"][aria-current="page"] {
+      box-shadow: inset 0 0 0 1px var(--jf-gold-border);
+    }
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"][aria-current="page"] [data-testid="stIconMaterial"] {
+      color: var(--jf-gold) !important;
+    }
+    section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stIconMaterial"] {
+      font-size: 1.3rem; margin: 0;
+    }
+    [data-testid="stHeaderLogoContainer"] { position: fixed; top: 8px; left: 14px; margin: 0; }
+    [data-testid="stExpandSidebarButton"] { position: fixed; bottom: 1.25rem; left: 22px; margin: 0; }
+  }
+
   /* ---- responsive & reduced motion ---- */
   @media (max-width: 1024px) {
     .jf-features { grid-template-columns: 1fr 1fr; }
