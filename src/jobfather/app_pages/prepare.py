@@ -61,4 +61,4 @@ with st.container(border=True, key="jf-card-prepare"):
 
 if go:
     prepare_offer(cfg, store, row)
-render_prepared(row)
+render_prepared(cfg, row)

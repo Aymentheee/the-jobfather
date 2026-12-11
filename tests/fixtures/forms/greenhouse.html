@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- Mirrors job-boards.greenhouse.io application form fields (ids/labels/required). -->
+<html><body>
+<form id="application-form" onsubmit="window.submitted = true; return false;">
+  <div class="field"><label for="first_name">First Name*</label><input type="text" id="first_name" required></div>
+  <div class="field"><label for="last_name">Last Name*</label><input type="text" id="last_name" required></div>
+  <div class="field"><label for="preferred_name">Preferred First Name</label><input type="text" id="preferred_name"></div>
+  <div class="field"><label for="email">Email*</label><input type="text" id="email" required></div>
+  <div class="field"><label for="country">Country</label><input type="text" id="country"></div>
+  <div class="field"><label for="phone">Phone</label><input type="tel" id="phone"></div>
+  <div class="field"><label for="resume">Attach</label><input type="file" id="resume"></div>
+  <div class="field"><label for="cover_letter">Attach</label><input type="file" id="cover_letter"></div>
+  <div class="field"><label for="question_1">LinkedIn Profile</label><input type="text" id="question_1"></div>
+  <div class="field"><label for="question_2">Are you legally authorized to work in Singapore?*</label>
+    <select id="question_2" required><option value=""></option><option>Yes</option><option>No</option></select></div>
+  <button type="submit">Submit application</button>
+</form>
+</body></html>

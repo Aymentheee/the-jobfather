@@ -89,7 +89,7 @@ def offer_drawer(row: dict, cfg: Config) -> None:
             st.rerun()
     if do_prepare:
         prepare_offer(cfg, store, row)
-    render_prepared(row)
+    render_prepared(cfg, row)
 
 
 cfg = load_config()

@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- Mirrors jobs.lever.co/<company>/<id>/apply fields (names/labels/required). -->
+<html><body>
+<form onsubmit="window.submitted = true; return false;">
+  <label>Resume/CV ✱ <input type="file" id="resume-upload-input" name="resume"></label>
+  <ul>
+    <li class="application-question"><label>Full name<br>✱<input type="text" name="name" required></label></li>
+    <li class="application-question"><label>Email<br>✱<input type="email" name="email" required></label></li>
+    <li class="application-question"><label>Phone<br>✱<input type="text" name="phone" required></label></li>
+    <li class="application-question"><label>Current location<br>✱<input type="text" id="location-input" name="location" required></label></li>
+    <li class="application-question"><label>Current company<br>✱<input type="text" name="org" required></label></li>
+    <li class="application-question"><label>LinkedIn URL<input type="text" name="urls[LinkedIn]"></label></li>
+    <li class="application-question"><label>GitHub URL<input type="text" name="urls[GitHub]"></label></li>
+    <li class="application-question"><label>Additional information<textarea name="comments"></textarea></label></li>
+    <li class="application-question"><label><input type="checkbox" name="consent[store]" required> By applying for this position, your data will be processed</label></li>
+  </ul>
+  <button type="button" id="btn-submit" onclick="window.submitted = true">SUBMIT APPLICATION</button>
+</form>
+</body></html>

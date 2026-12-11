@@ -1,6 +1,9 @@
-"""browser-use application agent (human-in-the-loop by default).
+"""Application form filling (human-in-the-loop by default).
 
-Flow per offer:
+Greenhouse, Lever and Ashby forms are filled deterministically (``filler.py``, no
+LLM). Any other form falls back to the browser-use agent below.
+
+browser-use flow per offer:
   1. Agent opens the offer, fills every field from the candidate data, uploads the
      generated CV PDF and pastes the cover message — but STOPS before submitting.
   2. Unless ``application.auto_submit`` is true, we pause in the terminal
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -181,11 +185,60 @@ async def _apply_async(
         await _close(browser)
 
 
+_CONFIRMATION = re.compile(r"thank you|thanks for applying|application (has been )?"
+                           r"(received|submitted)|merci|candidature (a été )?(envoyée|reçue)",
+                           re.I)
+
+
+def form_for(job: Job, cfg: Config) -> tuple[str, str] | None:
+    """(ats, form URL) when a deterministic filler supports this offer's form."""
+    from .filler import application_url
+
+    token = next((c.token for c in cfg.sources.company_boards.companies
+                  if c.name == job.company and c.ats.lower() == job.platform), None)
+    return application_url(job.url, job.platform, job.external_id, token)
+
+
+def _apply_with_filler(job: Job, form: tuple[str, str], cv_pdf: str, cover: str,
+                       cfg: Config) -> ApplyResult:
+    """Greenhouse/Lever/Ashby: fill without an LLM, then confirm before submitting."""
+    from .filler import Candidate, browser_page, fill_form, submit
+
+    ats, url = form
+    cand = Candidate.from_profile(load_profile(job.language or cfg.default_language))
+    with browser_page(cfg, keep_open=True) as page:
+        page.goto(url, wait_until="domcontentloaded", timeout=45000)
+        report = fill_form(page, ats, cand, cv_pdf, cover)
+        print(f"\n>>> {ats} form filled: {', '.join(report.filled) or 'nothing'}")
+        if report.missing_required:
+            print(">>> Still required (fill them in the browser): "
+                  + "; ".join(report.missing_required))
+        if not cfg.application.auto_submit:
+            print(">>> Review the form, then press [Enter] to SUBMIT, or 's' + [Enter] to SKIP.")
+            if input(">>> ").strip().lower() == "s":
+                return ApplyResult(SKIPPED, "Skipped before submit by user.")
+        if not submit(page):
+            return ApplyResult(ERROR, "Submit button not found — submit it in the browser.")
+        try:
+            page.get_by_text(_CONFIRMATION).first.wait_for(timeout=20000)
+            return ApplyResult(SENT, "Submitted (confirmation shown).")
+        except Exception:
+            return ApplyResult(SENT, "Submit clicked; no confirmation detected (captcha or "
+                                     "missing field?) — check the browser tab.")
+
+
 def apply_to_job(job: Job, cv_pdf: str, cover: str, cfg: Config) -> ApplyResult:
-    """Synchronous entry point used by the CLI."""
+    """Synchronous entry point used by the CLI: the deterministic filler for
+    Greenhouse/Lever/Ashby forms (no LLM tokens), the browser-use agent otherwise."""
     cv_path = Path(cv_pdf).expanduser().resolve()
     if not cv_path.exists():
         return ApplyResult(ERROR, f"CV PDF not found: {cv_pdf}")
+    form = form_for(job, cfg)
+    if form:
+        try:
+            return _apply_with_filler(job, form, str(cv_path), cover, cfg)
+        except Exception as exc:
+            return ApplyResult(ERROR, f"{type(exc).__name__}: {exc}")
     # Pass an ABSOLUTE path: the browser-use agent runs from its own workspace dir,
     # so a relative "output/..." path would not resolve for the file upload.
     return asyncio.run(_apply_async(job, str(cv_path), cover, cfg))

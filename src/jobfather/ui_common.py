@@ -620,7 +620,73 @@ def prepared_for(row: dict) -> dict | None:
     return st.session_state.get("prepared", {}).get(row["job_hash"])
 
 
-def render_prepared(row: dict) -> None:
+def _fill_in_browser(cfg: Config, job: Job, cv_pdf: str, cover: str):
+    """Open the offer's form in the user's Chrome, fill it, leave the tab open."""
+    from jobfather.apply import form_for
+    from jobfather.apply.filler import Candidate, browser_page, fill_form
+    from jobfather.profiles import load_profile
+
+    form = form_for(job, cfg)
+    if form is None:
+        raise ValueError("unsupported form")
+    cand = Candidate.from_profile(load_profile(job.language or cfg.default_language))
+    with browser_page(cfg, keep_open=True) as page:
+        page.bring_to_front()
+        page.goto(form[1], wait_until="domcontentloaded", timeout=45000)
+        return fill_form(page, form[0], cand, cv_pdf, cover)
+
+
+def render_apply_actions(cfg: Config, row: dict, cv_pdf: str, cover: str) -> None:
+    """Pre-fill the application form (Greenhouse/Lever/Ashby) and log the sending."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from jobfather.apply import form_for
+    from jobfather.apply.filler import cdp_available
+
+    job = job_from_row(row, cfg.default_language)
+    job_hash = row["job_hash"]
+    form = form_for(job, cfg)
+    with st.container(horizontal=True):
+        if form and st.button("Pré-remplir le formulaire", type="primary",
+                              key=f"jf-btn-fill-{job_hash}", icon=":material/edit_note:"):
+            if not cdp_available(cfg):
+                st.session_state[f"fill_{job_hash}"] = "no-cdp"
+            else:
+                with st.spinner(f"Remplissage du formulaire {form[0]} dans ton Chrome…"):
+                    # Playwright's sync API needs a thread without an event loop.
+                    with ThreadPoolExecutor(1) as pool:
+                        try:
+                            st.session_state[f"fill_{job_hash}"] = pool.submit(
+                                _fill_in_browser, cfg, job, cv_pdf, cover).result(timeout=180)
+                        except Exception as exc:
+                            st.session_state[f"fill_{job_hash}"] = f"{type(exc).__name__}: {exc}"
+        if st.button("J'ai envoyé ma candidature", key=f"sent-{job_hash}", icon=":material/send:"):
+            track(cfg, job, score_of(row), cv_pdf, "Envoyée")
+            st.toast("Candidature enregistrée — relance prévue dans "
+                     f"{cfg.notifications.follow_up_days} jours.", icon=":material/check:")
+
+    outcome = st.session_state.get(f"fill_{job_hash}")
+    if not form:
+        st.caption("Formulaire non pris en charge (LinkedIn, Indeed, site maison) : postule via "
+                   "le lien de l'offre, puis clique « J'ai envoyé ma candidature ».")
+    elif outcome == "no-cdp":
+        st.warning("Lance Chrome avec le port de debug puis réessaie :\n\n"
+                   "`google-chrome-stable --remote-debugging-port=9222 "
+                   "--user-data-dir=$HOME/.jobfather-chrome`\n\n"
+                   "et mets `browser.cdp_url: http://localhost:9222` dans config.yaml.",
+                   title="Chrome n'est pas joignable", icon=":material/web:")
+    elif isinstance(outcome, str):
+        st.error(outcome, title="Remplissage interrompu", icon=":material/error:")
+    elif outcome is not None:
+        st.success("Rempli : " + (", ".join(outcome.filled) or "rien"),
+                   title="Formulaire pré-rempli dans ton Chrome", icon=":material/check_circle:")
+        if outcome.missing_required:
+            st.warning("À compléter toi-même : " + " · ".join(outcome.missing_required),
+                       icon=":material/edit:")
+        st.caption("Vérifie l'onglet, réponds aux questions restantes et envoie depuis Chrome.")
+
+
+def render_prepared(cfg: Config, row: dict) -> None:
     """CV preview + editable cover letter for an offer prepared in this session."""
     data = prepared_for(row)
     if not data:
@@ -630,6 +696,7 @@ def render_prepared(row: dict) -> None:
     cover = st.text_area("Lettre de motivation (modifiable)", value=data["cover"], height=260,
                          key=f"cover_{row['job_hash']}")
     data["cover"] = cover  # the form filler pastes the edited version
+    render_apply_actions(cfg, row, str(pdf), cover)
     with st.container(horizontal=True):
         # on_click="ignore": downloading must not rerun and wipe the results.
         st.download_button("CV (PDF)", pdf.read_bytes(), file_name=pdf.name,
