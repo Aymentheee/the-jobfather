@@ -131,6 +131,52 @@ sources:
       - { name: "Jump Trading",  ats: "greenhouse", token: "jumptrading" }
       - { name: "Tower Research Capital", ats: "greenhouse", token: "towerresearchcapital" }
       - { name: "IMC Trading",   ats: "greenhouse", token: "imc" }
+      # Asian groups
+      - { name: "Xendit",        ats: "greenhouse", token: "xendit" }
+      - { name: "Thunes",        ats: "greenhouse", token: "thunes" }
+      - { name: "Trust Bank",    ats: "greenhouse", token: "trustbank" }
+      - { name: "MoneySmart",    ats: "greenhouse", token: "moneysmart" }
+      - { name: "Group-IB",      ats: "greenhouse", token: "groupib" }
+      - { name: "FuriosaAI",     ats: "greenhouse", token: "furiosaai" }
+      - { name: "PlayStation (Sony)", ats: "greenhouse", token: "sonyinteractiveentertainmentglobal" }
+      - { name: "Tamara",        ats: "greenhouse", token: "tamara" }
+      - { name: "Careem",        ats: "greenhouse", token: "careem" }
+      - { name: "Eclipse Trading", ats: "greenhouse", token: "eclipsetrading" }
+      - { name: "NetEase Games", ats: "greenhouse", token: "neteasegames" }
+      # Global firms with big Asian offices
+      - { name: "Ubiquiti",      ats: "greenhouse", token: "ubiquiti" }
+      - { name: "Zscaler",       ats: "greenhouse", token: "zscaler" }
+      - { name: "Squarepoint Capital", ats: "greenhouse", token: "squarepointcapital" }
+      - { name: "Anthropic",     ats: "greenhouse", token: "anthropic" }
+      - { name: "Hudson River Trading", ats: "greenhouse", token: "wehrtyou" }
+      - { name: "Adyen",         ats: "greenhouse", token: "adyen" }
+      - { name: "GitLab",        ats: "greenhouse", token: "gitlab" }
+      - { name: "Okta",          ats: "greenhouse", token: "okta" }
+      - { name: "Elastic",       ats: "greenhouse", token: "elastic" }
+      - { name: "DRW",           ats: "greenhouse", token: "drweng" }
+      - { name: "Virtu Financial", ats: "greenhouse", token: "virtu" }
+      - { name: "Flow Traders",  ats: "greenhouse", token: "flowtraders" }
+      - { name: "Twilio",        ats: "greenhouse", token: "twilio" }
+      - { name: "Scale AI",      ats: "greenhouse", token: "scaleai" }
+      - { name: "Pinterest",     ats: "greenhouse", token: "pinterest" }
+      - { name: "Recorded Future", ats: "greenhouse", token: "recordedfuture" }
+      - { name: "Wiz",           ats: "greenhouse", token: "wizinc" }
+      - { name: "Everpure (Pure Storage)", ats: "greenhouse", token: "purestorage" }
+      - { name: "WorldQuant",    ats: "greenhouse", token: "worldquant" }
+      - { name: "Scopely",       ats: "greenhouse", token: "scopely" }
+      - { name: "Rubrik",        ats: "greenhouse", token: "rubrik" }
+      - { name: "Fivetran",      ats: "greenhouse", token: "fivetran" }
+      - { name: "Astera Labs",   ats: "greenhouse", token: "asteralabs" }
+      - { name: "Payoneer",      ats: "greenhouse", token: "payoneer" }
+      - { name: "Box",           ats: "greenhouse", token: "boxinc" }
+      - { name: "Schonfeld",     ats: "greenhouse", token: "schonfeld" }
+      - { name: "Braze",         ats: "greenhouse", token: "braze" }
+      - { name: "Waymo",         ats: "greenhouse", token: "waymo" }
+      - { name: "Tenstorrent",   ats: "greenhouse", token: "tenstorrent" }
+      - { name: "Cato Networks", ats: "greenhouse", token: "catonetworks" }
+      - { name: "New Relic",     ats: "greenhouse", token: "newrelic" }
+      - { name: "Fireblocks",    ats: "greenhouse", token: "fireblocks" }
+      - { name: "Workato",       ats: "greenhouse", token: "workato" }
       # --- Lever ---
       - { name: "Nium",          ats: "lever",      token: "nium" }
       - { name: "Ninja Van",     ats: "lever",      token: "ninjavan" }
@@ -138,11 +184,32 @@ sources:
       - { name: "Lalamove",      ats: "lever",      token: "lalamove" }
       - { name: "Crypto.com",    ats: "lever",      token: "crypto" }
       - { name: "Animoca Brands", ats: "lever",     token: "animocabrands" }
+      # Asian groups
+      - { name: "Woven by Toyota", ats: "lever",      token: "woven-by-toyota" }
+      - { name: "WeRide",        ats: "lever",      token: "weride" }
+      # Global firms with big Asian offices
+      - { name: "Match Group (Hyperconnect)", ats: "lever",      token: "matchgroup" }
+      - { name: "Palantir",      ats: "lever",      token: "palantir" }
       # --- Ashby ---
       - { name: "Airwallex",     ats: "ashby",      token: "airwallex" }
       - { name: "OpenAI",        ats: "ashby",      token: "openai" }
       - { name: "Notion",        ats: "ashby",      token: "notion" }
       - { name: "Fireworks AI",  ats: "ashby",      token: "fireworks" }
+      # Asian groups
+      - { name: "HoYoverse",     ats: "ashby",      token: "hoyoverse" }
+      - { name: "Lean Technologies", ats: "ashby",      token: "leantech" }
+      - { name: "Sky Mavis",     ats: "ashby",      token: "skymavis" }
+      - { name: "42dot (Hyundai)", ats: "ashby",      token: "42dot" }
+      # Global firms with big Asian offices
+      - { name: "Thoughtworks",  ats: "ashby",      token: "thoughtworks" }
+      - { name: "Snowflake",     ats: "ashby",      token: "snowflake" }
+      - { name: "Cohere",        ats: "ashby",      token: "cohere" }
+      - { name: "ClickHouse",    ats: "ashby",      token: "clickhouse" }
+      - { name: "ElevenLabs",    ats: "ashby",      token: "elevenlabs" }
+      - { name: "Kong",          ats: "ashby",      token: "kong" }
+      - { name: "GetYourGuide",  ats: "ashby",      token: "getyourguide" }
+      - { name: "Etched",        ats: "ashby",      token: "etched" }
+      - { name: "Horizon3.ai",   ats: "ashby",      token: "horizon3ai" }
       # --- Workable ---
       - { name: "Funding Societies", ats: "workable", token: "fundingsocieties" }
       # --- SmartRecruiters (tokens are case-sensitive board ids) ---
@@ -155,6 +222,8 @@ sources:
       - { name: "Experian",      ats: "smartrecruiters", token: "Experian" }
       - { name: "Continental",   ats: "smartrecruiters", token: "Continental" }
       - { name: "Ubisoft",       ats: "smartrecruiters", token: "Ubisoft2" }
+      # Global firms with big Asian offices
+      - { name: "Endava",        ats: "smartrecruiters", token: "endava" }
 
 browser:                          # reuse a logged-in profile to keep sessions & dodge CAPTCHAs
   # NOTE: browser-use 1.0 is Chromium/Chrome only (NOT Firefox).

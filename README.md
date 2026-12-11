@@ -16,7 +16,7 @@ It is 100% generic: a single `config.yaml` drives every rule (keywords, domains,
 
 | | |
 |---|---|
-| **Collect** | LinkedIn + Indeed (`python-jobspy`, one sweep per country), Welcome to the Jungle (Playwright), and the **career boards of ~50 big companies** read exhaustively through their public ATS APIs (Greenhouse, Lever, SmartRecruiters, Ashby, Workable). |
+| **Collect** | LinkedIn + Indeed (`python-jobspy`, one sweep per country), Welcome to the Jungle (Playwright), and the **career boards of ~110 big companies** read exhaustively through their public ATS APIs (Greenhouse, Lever, SmartRecruiters, Ashby, Workable). |
 | **Score cheaply** | A batched **title triage** drops clear mismatches (one LLM call per 20 offers), then the survivors are **scored 5 per call**; the same role found on two sources is scored once. Real run: **30 LLM calls for 328 offers**, so an exhaustive scrape fits in a free tier. |
 | **Value your projects** | A `background` section in `config.yaml` lists projects or experiences with keywords (e.g. a FinTech project: `fintech`, `banking`, `payments`, `crypto`): an offer the AI keeps that names one of them gets a fixed **bonus** (10 points by default), applied in code and shown in its reasons ("atout Kapsys : fintech (+10)"); no extra LLM call. |
 | **Keep offers fresh** | Missing descriptions are fetched (ATS APIs, Indeed by job key, LinkedIn's public page) and closed postings are marked *expired* and hidden. |
