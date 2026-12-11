@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from jobfather.config import LocationCfg
-from jobfather.geo import REGIONS, GeoFilter, canonical_country, geo_filter
+from jobfather.geo import COUNTRIES, REGIONS, GeoFilter, canonical_country, geo_filter
 
 
 def test_regions_expand_and_exclusions_remove():
@@ -52,3 +52,14 @@ def test_location_cfg_and_canonical_names():
     assert canonical_country("seoul") == "South Korea" and canonical_country("Atlantis") == "Atlantis"
     assert all(c in GeoFilter.build([], regions=[r]).countries for r, cs in REGIONS.items()
                for c in cs)
+
+
+def test_every_country_is_listed_once():
+    assert len(COUNTRIES) >= 195 and {"Rwanda", "Iceland", "Laos", "Uruguay"} <= set(COUNTRIES)
+    codes = [code for code, _ in COUNTRIES.values()]
+    words = [w for name, (_, aliases) in COUNTRIES.items() for w in [name.lower(), *aliases]]
+    assert len(set(codes)) == len(codes) and len(set(words)) == len(words)
+    geo = GeoFilter.build(["Niger", "Dominica"])
+    assert geo.classify("Niamey, Niger") == "allowed"
+    assert geo.classify("Lagos, Nigeria") == "unknown"                # whole words only
+    assert geo.classify("Santo Domingo, Dominican Republic") == "unknown"

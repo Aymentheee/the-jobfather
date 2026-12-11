@@ -86,3 +86,21 @@ def test_indeed_missing_key_means_closed(monkeypatch, cfg, store):
 @pytest.mark.parametrize("code,expected", [(404, False), (410, False), (500, None), (None, None)])
 def test_http_status_to_open_state(code, expected):
     assert enrich._http_open(code) is expected
+
+
+def test_jobspy_keeps_linkedin_where_indeed_has_no_site(monkeypatch):
+    import jobspy
+
+    from jobfather.config import JobspyCfg
+    from jobfather.scraping.jobspy_source import JobSpySource
+
+    calls = []
+
+    def fake_scrape_jobs(**kw):
+        calls.append((kw["location"], kw["site_name"], kw["country_indeed"]))
+
+    monkeypatch.setattr(jobspy, "scrape_jobs", fake_scrape_jobs)
+    JobSpySource(JobspyCfg(), ["Data"], ["Singapore", "Cambodia", "Turkey"]).fetch()
+    assert calls == [("Singapore", ["linkedin", "indeed"], "Singapore"),
+                     ("Cambodia", ["linkedin"], None),        # jobspy would reject the query
+                     ("Turkey", ["linkedin", "indeed"], "Turkey")]

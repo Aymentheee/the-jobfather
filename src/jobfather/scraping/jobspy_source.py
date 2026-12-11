@@ -23,6 +23,17 @@ def _clean(value) -> str | None:
     return s or None
 
 
+def _on_indeed(country: str) -> bool:
+    """Whether Indeed has a site for this country (jobspy rejects the whole query if not)."""
+    from jobspy import Country
+
+    try:
+        Country(country)
+    except ValueError:
+        return False
+    return True
+
+
 class JobSpySource(JobSource):
     name = "jobspy"
 
@@ -51,14 +62,20 @@ class JobSpySource(JobSource):
                 break
             if on_progress:
                 on_progress(f"{country or '—'} · {term or '—'} ({n}/{len(queries)})")
+            sites, indeed_country = self.cfg.sites, country or self.cfg.country_indeed or None
+            if indeed_country and not _on_indeed(indeed_country):
+                # e.g. Cambodia: no Indeed site, so search LinkedIn only
+                sites, indeed_country = [s for s in sites if s != "indeed"], None
+            if not sites:
+                continue
             try:
                 df = scrape_jobs(
-                    site_name=self.cfg.sites,
+                    site_name=sites,
                     search_term=term or None,
                     location=country or self.cfg.location or None,
                     results_wanted=self.cfg.results_wanted,
                     hours_old=self.cfg.hours_old or None,
-                    country_indeed=country or self.cfg.country_indeed or None,
+                    country_indeed=indeed_country,
                     linkedin_fetch_description=self.cfg.linkedin_fetch_description,
                 )
             except Exception:
