@@ -41,7 +41,8 @@ feature_cards([
      else off, src.jobspy.enabled),
     ("building", "Career boards",
      f"Toutes les offres de {n_boards} grands groupes (Greenhouse, Lever, SmartRecruiters, "
-     "Ashby, Workable), filtrées par pays et par métier." if n_boards else off, bool(n_boards)),
+     "Ashby, Workable, Workday), filtrées par pays et par métier." if n_boards else off,
+     bool(n_boards)),
     ("trees", "Welcome to the Jungle",
      "Scraper Playwright dédié aux offres francophones." if src.wttj.enabled else off,
      src.wttj.enabled),
@@ -49,10 +50,12 @@ feature_cards([
 
 with st.expander("Ajouter une grande entreprise", icon=":material/add_business:"):
     st.caption("Cherche son career board sur Greenhouse, Lever, SmartRecruiters, Ashby et "
-               "Workable, puis ajoute-le à config.yaml (une ligne, tes commentaires sont gardés).")
+               "Workable, puis ajoute-le à config.yaml (une ligne, tes commentaires sont gardés). "
+               "Pour une entreprise sur Workday, colle l'adresse de son site carrières "
+               "(…myworkdayjobs.com/…).")
     with (st.form("discover", border=False),
           st.container(horizontal=True, vertical_alignment="bottom")):
-        company = st.text_input("Entreprise", placeholder="ex. Lalamove")
+        company = st.text_input("Entreprise ou adresse Workday", placeholder="ex. Lalamove")
         searched = st.form_submit_button("Chercher", icon=":material/search:")
     if searched and company.strip():
         from jobfather.boards import discover
@@ -62,17 +65,19 @@ with st.expander("Ajouter une grande entreprise", icon=":material/add_business:"
     if found := st.session_state.get("discovered"):
         name, boards = found
         if not boards:
-            st.caption(f"Aucun board public trouvé pour « {name} » (Workday ou site maison ?).")
+            st.caption(f"Aucun board public trouvé pour « {name} ». S'il est sur Workday, colle "
+                       "l'adresse de son site carrières ; sinon c'est un site maison.")
         for b in boards:
             with st.container(horizontal=True, vertical_alignment="center"):
                 st.markdown(f"**{b.ats}** · `{b.token}` — {b.total} offres, "
                             f"**{b.matches}** pertinentes (pays + métier)")
                 if st.button("Ajouter", key=f"add-{b.ats}-{b.token}", icon=":material/add:"):
-                    from jobfather.boards import add_board
+                    from jobfather.boards import add_board, company_name
 
-                    added = add_board(CONFIG_PATH, name, b.ats, b.token)
-                    st.toast(f"{name} ajouté aux career boards." if added
-                             else f"{name} est déjà configuré.", icon=":material/check:")
+                    label = company_name(name)
+                    added = add_board(CONFIG_PATH, label, b.ats, b.token)
+                    st.toast(f"{label} ajouté aux career boards." if added
+                             else f"{label} est déjà configuré.", icon=":material/check:")
                     st.session_state.pop("discovered", None)
                     st.rerun()
 

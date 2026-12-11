@@ -63,3 +63,9 @@ def test_every_country_is_listed_once():
     assert geo.classify("Niamey, Niger") == "allowed"
     assert geo.classify("Lagos, Nigeria") == "unknown"                # whole words only
     assert geo.classify("Santo Domingo, Dominican Republic") == "unknown"
+
+
+def test_country_of_names_specific_places_only():
+    geo = GeoFilter.build(["Japan", "South Korea"], exclude_countries=["India"])
+    assert geo.country_of("Japan, Tokyo") == "Japan" and geo.country_of("Seoul") == "South Korea"
+    assert geo.country_of("Remote - APAC") is None and geo.country_of("India") is None

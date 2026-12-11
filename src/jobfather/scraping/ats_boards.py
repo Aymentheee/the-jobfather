@@ -1,7 +1,8 @@
 """Company career-board source via public ATS APIs.
 
-Supports Greenhouse, Lever, SmartRecruiters, Ashby and Workable boards (no API
-key needed). Keeps only postings whose title matches a keyword / target-domain
+Supports Greenhouse, Lever, SmartRecruiters, Ashby, Workable and Workday boards (no
+API key needed; Workday is paced and listed without descriptions, see
+``scraping.workday``). Keeps only postings whose title matches a keyword / target-domain
 synonym AND whose location is in the target countries/cities, so global
 companies' off-target jobs are dropped. Boards are read exhaustively (every
 page, every target country) and companies are fetched in parallel.
@@ -22,6 +23,7 @@ from dataclasses import dataclass
 from ..config import BoardCompany, CompanyBoardsCfg
 from ..geo import GeoFilter
 from ..models import Job
+from . import workday
 from .base import JobSource
 
 _UA = {"User-Agent": "Mozilla/5.0 (jobfather)", "Accept": "application/json"}
@@ -83,8 +85,10 @@ class AtsBoardSource(JobSource):
         countries: list[str],
         domains: list[str] | None = None,
         geo: GeoFilter | None = None,
+        contract_types: list[str] | None = None,
     ) -> None:
         self.cfg = cfg
+        self.contract_types = contract_types or []  # Workday filters job types server side
         self.keywords = [k.lower() for k in (keywords or [])]
         # Title-match terms = the literal keywords PLUS role synonyms for each
         # target domain, so big boards surface their real Data/Security titles.
@@ -100,13 +104,16 @@ class AtsBoardSource(JobSource):
         # "APAC", minus exclusions — see jobfather.geo.
         self.geo = geo or GeoFilter.build(countries or [])
         self.country_codes = self.geo.iso_codes
+        self.workday = workday.Pacer()  # one paced queue for every Workday site
 
     def fetch(
         self,
         on_progress: Callable[[str], None] | None = None,
         should_stop: Callable[[], bool] | None = None,
     ) -> list[Job]:
-        companies = list(self.cfg.companies)
+        # Workday boards last: they wait on one slow queue and must not hold the
+        # worker slots the other boards need.
+        companies = sorted(self.cfg.companies, key=lambda c: c.ats.lower() == "workday")
         jobs: list[Job] = []
         with ThreadPoolExecutor(max_workers=_COMPANY_WORKERS) as pool:
             futures = {pool.submit(self._fetch_company, c): c for c in companies}
@@ -118,6 +125,7 @@ class AtsBoardSource(JobSource):
                 if should_stop and should_stop():
                     for f in futures:
                         f.cancel()
+                    self.workday.throttled = True  # queued Workday calls give up at once
                     break
         return jobs
 
@@ -140,6 +148,7 @@ class AtsBoardSource(JobSource):
             "smartrecruiters": self._smartrecruiters,
             "ashby": self._ashby,
             "workable": self._workable,
+            "workday": self._workday,
         }.get(comp.ats.lower())
         if lister is None:
             return []
@@ -276,4 +285,43 @@ class AtsBoardSource(JobSource):
                         f"https://apply.workable.com/api/v2/accounts/{comp.token}/jobs/{code}"
                     ).items() if k in ("description", "requirements", "benefits"))),
             ))
+        return out
+
+    def _workday(self, comp: BoardCompany) -> list[_Posting]:
+        # Two calls per site most of the time (the listing is rate-limited): one to
+        # read its facets, then one query filtered server side on the searched
+        # countries that have postings (values of one facet are OR-ed) and, when that
+        # is all the search wants, on internships. Without a place facet, the newest
+        # postings are matched on their location text.
+        api = workday.site_api(comp.token)
+        first = workday.list_jobs(api, {}, 0, self.workday)
+        facets = first.get("facets") or []
+        applied: dict[str, list[str]] = {}
+        if kind := workday.kind_facet(facets, self.contract_types):
+            applied[kind[0]] = kind[1]
+        by_country = {c: v for c, v in workday.country_facets(facets, self.geo).items() if v[2]}
+        if by_country:
+            applied[next(iter(by_country.values()))[0]] = [
+                i for _, ids, _ in by_country.values() for i in ids]
+        only = next(iter(by_country)) if len(by_country) == 1 else None
+        data = workday.list_jobs(api, applied, 0, self.workday) if applied else first
+        total = int(data.get("total") or 0)
+        out, seen = [], set()
+        for page in range(min(workday.MAX_PAGES, -(-total // workday.PAGE))):
+            if page:
+                data = workday.list_jobs(api, applied, page * workday.PAGE, self.workday)
+            posts = data.get("jobPostings") or []
+            for p in posts:
+                path, title = p.get("externalPath") or "", p.get("title") or ""
+                where = p.get("locationsText") or ""   # "Tokyo, Japan" or "3 Locations"
+                if not path or path in seen or not self._kw_match(title):
+                    continue
+                if not by_country and not self._loc_match(where):
+                    continue
+                seen.add(path)
+                loc = f"{only}, {where}" if only and not self.geo.country_of(where) else where
+                url = workday.job_url(comp.token, path)  # paths repeat across sites
+                out.append(_Posting(title=title, location=loc, url=url, external_id=url))
+            if len(posts) < workday.PAGE:
+                break
         return out

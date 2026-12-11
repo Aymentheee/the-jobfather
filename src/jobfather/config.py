@@ -83,8 +83,8 @@ class DirectCfg(BaseModel):
 
 class BoardCompany(BaseModel):
     name: str
-    ats: str                      # greenhouse | lever | smartrecruiters | ashby | workable
-    token: str                    # the company's ATS board id/slug
+    ats: str                      # greenhouse | lever | smartrecruiters | ashby | workable | workday
+    token: str                    # the board id/slug; for Workday <host>/<site> (see scraping.workday)
 
 
 class CompanyBoardsCfg(BaseModel):

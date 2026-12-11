@@ -97,8 +97,12 @@ sources:
     max_per_company: 0            # 0 = no cap (exhaustive); e.g. 20 to limit LLM scoring volume
     companies:
       # ats: greenhouse | lever | smartrecruiters | ashby | workable  (token = the board id)
+      #      | workday  (token = careers-page address, e.g. "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite")
       # Every page of every target country is read; titles are matched to
       # search.target_domains synonyms. Boards with no Asian role today cost one request.
+      # Workday is rate-limited: one call every 6 s, internships only when that is all
+      # contract_types wants, no description (scored on title + location), and the
+      # first refusal stops Workday until the next run.
       # --- Greenhouse (big Asia-present tech / fintech / crypto / trading) ---
       - { name: "Agoda",         ats: "greenhouse", token: "agoda" }
       - { name: "Coupang",       ats: "greenhouse", token: "coupang" }
@@ -224,6 +228,52 @@ sources:
       - { name: "Ubisoft",       ats: "smartrecruiters", token: "Ubisoft2" }
       # Global firms with big Asian offices
       - { name: "Endava",        ats: "smartrecruiters", token: "endava" }
+      # --- Workday (paced: one call every 6 s, see scraping/workday.py) ---
+      # Tech, semiconductors, security
+      - { name: "NVIDIA",        ats: "workday",    token: "nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite" }
+      - { name: "Micron",        ats: "workday",    token: "micron.wd1.myworkdayjobs.com/External" }
+      - { name: "Applied Materials", ats: "workday",    token: "amat.wd1.myworkdayjobs.com/External" }
+      - { name: "KLA",           ats: "workday",    token: "kla.wd1.myworkdayjobs.com/Search" }
+      - { name: "Intel",         ats: "workday",    token: "intel.wd1.myworkdayjobs.com/External" }
+      - { name: "Analog Devices", ats: "workday",    token: "analogdevices.wd1.myworkdayjobs.com/External" }
+      - { name: "Salesforce",    ats: "workday",    token: "salesforce.wd12.myworkdayjobs.com/External_Career_Site" }
+      - { name: "HP",            ats: "workday",    token: "hp.wd5.myworkdayjobs.com/ExternalCareerSite" }
+      - { name: "Marvell",       ats: "workday",    token: "marvell.wd1.myworkdayjobs.com/MarvellCareers" }
+      - { name: "Trend Micro",   ats: "workday",    token: "trendmicro.wd3.myworkdayjobs.com/External" }
+      - { name: "CrowdStrike",   ats: "workday",    token: "crowdstrike.wd5.myworkdayjobs.com/crowdstrikecareers" }
+      - { name: "Equinix",       ats: "workday",    token: "equinix.wd1.myworkdayjobs.com/External" }
+      - { name: "Samsung",       ats: "workday",    token: "sec.wd3.myworkdayjobs.com/Samsung_Careers" }
+      - { name: "Sony",          ats: "workday",    token: "sonyglobal.wd1.myworkdayjobs.com/SonyGlobalCareers" }
+      - { name: "Workday",       ats: "workday",    token: "workday.wd5.myworkdayjobs.com/Workday" }
+      - { name: "Motorola Solutions", ats: "workday",    token: "motorolasolutions.wd5.myworkdayjobs.com/Careers" }
+      - { name: "Agilent",       ats: "workday",    token: "agilent.wd5.myworkdayjobs.com/Agilent_Careers" }
+      - { name: "Adobe",         ats: "workday",    token: "adobe.wd5.myworkdayjobs.com/external_experienced" }
+      # Finance & insurance
+      - { name: "Citi",          ats: "workday",    token: "citi.wd5.myworkdayjobs.com/2" }
+      - { name: "AIA",           ats: "workday",    token: "aia.wd3.myworkdayjobs.com/External" }
+      - { name: "Manulife",      ats: "workday",    token: "manulife.wd3.myworkdayjobs.com/MFCJH_Jobs" }
+      - { name: "Visa",          ats: "workday",    token: "visa.wd5.myworkdayjobs.com/Visa" }
+      - { name: "Deutsche Bank", ats: "workday",    token: "db.wd3.myworkdayjobs.com/DBWebsite" }
+      - { name: "State Street",  ats: "workday",    token: "statestreet.wd1.myworkdayjobs.com/Global" }
+      - { name: "Mastercard",    ats: "workday",    token: "mastercard.wd1.myworkdayjobs.com/CorporateCareers" }
+      - { name: "Morgan Stanley", ats: "workday",    token: "ms.wd5.myworkdayjobs.com/External" }
+      - { name: "PayPal",        ats: "workday",    token: "paypal.wd1.myworkdayjobs.com/jobs" }
+      - { name: "BlackRock",     ats: "workday",    token: "blackrock.wd1.myworkdayjobs.com/BlackRock_Professional" }
+      - { name: "Barclays",      ats: "workday",    token: "barclays.wd3.myworkdayjobs.com/External_Career_Site_Barclays" }
+      # Industry, health & consumer
+      - { name: "Hitachi",       ats: "workday",    token: "hitachi.wd1.myworkdayjobs.com/hitachi" }
+      - { name: "Thales",        ats: "workday",    token: "thales.wd3.myworkdayjobs.com/Careers" }
+      - { name: "Airbus",        ats: "workday",    token: "ag.wd3.myworkdayjobs.com/Airbus" }
+      - { name: "Philips",       ats: "workday",    token: "philips.wd3.myworkdayjobs.com/jobs-and-careers" }
+      - { name: "3M",            ats: "workday",    token: "3m.wd1.myworkdayjobs.com/Search" }
+      - { name: "Nike",          ats: "workday",    token: "nike.wd1.myworkdayjobs.com/nke" }
+      - { name: "Shell",         ats: "workday",    token: "shell.wd3.myworkdayjobs.com/ShellCareers" }
+      - { name: "AstraZeneca",   ats: "workday",    token: "astrazeneca.wd3.myworkdayjobs.com/Careers" }
+      - { name: "Sanofi",        ats: "workday",    token: "sanofi.wd3.myworkdayjobs.com/SanofiCareers" }
+      - { name: "Roche",         ats: "workday",    token: "roche.wd3.myworkdayjobs.com/roche-ext" }
+      - { name: "Pfizer",        ats: "workday",    token: "pfizer.wd1.myworkdayjobs.com/PfizerCareers" }
+      - { name: "Novartis",      ats: "workday",    token: "novartis.wd3.myworkdayjobs.com/Novartis_Careers" }
+      - { name: "GSK",           ats: "workday",    token: "gsk.wd5.myworkdayjobs.com/GSKCareers" }
 
 browser:                          # reuse a logged-in profile to keep sessions & dodge CAPTCHAs
   # NOTE: browser-use 1.0 is Chromium/Chrome only (NOT Firefox).

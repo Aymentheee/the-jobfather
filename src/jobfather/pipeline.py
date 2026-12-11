@@ -60,6 +60,7 @@ def collect_offers(
                 geo.countries,
                 domains=cfg.search.target_domains,
                 geo=geo,
+                contract_types=cfg.search.contract_types,
             ).fetch(on_progress=report("Career boards"), should_stop=should_stop)
         except Exception as exc:
             errors.append(f"company_boards: {exc}")

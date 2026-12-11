@@ -126,6 +126,8 @@ def _linkedin(rows: list[dict], should_stop: Callable[[], bool]) -> dict[str, Re
 
 
 def _board(row: dict, ats: str, token: str, ashby_cache: dict) -> Refresh:
+    if ats == "workday":
+        return Refresh(None)  # job details are served to browsers only (see scraping.workday)
     pid = str(row.get("external_id") or "")
     try:
         if ats == "greenhouse":

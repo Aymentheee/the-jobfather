@@ -56,6 +56,9 @@ def offer_drawer(row: dict, cfg: Config) -> None:
     with st.container(height=280, border=True):
         if description:
             st.markdown(str(description))
+        elif row.get("platform") == "workday":
+            st.caption("Workday ne transmet la description qu'au navigateur : ouvre l'offre "
+                       "avec « Voir l'offre ».")
         else:
             st.caption("Description pas encore récupérée.")
             if st.button("Récupérer la description", icon=":material/download:"):

@@ -486,19 +486,21 @@ app.add_typer(boards_app, name="boards")
 
 @boards_app.command("discover")
 def boards_discover(
-    name: str = typer.Argument(..., help='Company name, e.g. "Funding Societies"'),
+    name: str = typer.Argument(..., help='Company name, e.g. "Funding Societies", or a '
+                                         "Workday careers-page URL"),
     config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
     add: bool = typer.Option(False, "--add", help="Add the best board to config.yaml"),
 ) -> None:
-    """Find a company's board on Greenhouse / Lever / SmartRecruiters / Ashby / Workable."""
-    from .boards import add_board, discover
+    """Find a company's board on Greenhouse / Lever / SmartRecruiters / Ashby / Workable
+    (or check a Workday careers-page URL)."""
+    from .boards import add_board, company_name, discover
 
     cfg = _load_config(config)
     with console.status(f"Recherche du board de « {name} »…"):
         found = discover(name, cfg)
     if not found:
-        console.print("[yellow]Aucun board trouvé sur les 5 ATS (essaie une autre "
-                      "orthographe, ou l'entreprise utilise Workday / un site maison).[/yellow]")
+        console.print("[yellow]Aucun board trouvé (essaie une autre orthographe ; sur Workday, "
+                      "passe l'adresse de son site carrières ; sinon c'est un site maison).[/yellow]")
         raise typer.Exit(code=1)
     table = Table()
     for col in ("ATS", "Token", "Offres", "Pertinentes (pays + métier)"):
@@ -507,9 +509,9 @@ def boards_discover(
         table.add_row(f.ats, f.token, str(f.total), str(f.matches))
     console.print(table)
     if add:
-        best = found[0]
-        if add_board(config, name, best.ats, best.token):
-            console.print(f"[green]✓ Ajouté : {name} ({best.ats}/{best.token})[/green]")
+        best, label = found[0], company_name(name)
+        if add_board(config, label, best.ats, best.token):
+            console.print(f"[green]✓ Ajouté : {label} ({best.ats}/{best.token})[/green]")
         else:
             console.print("[dim]Déjà présent dans config.yaml.[/dim]")
 

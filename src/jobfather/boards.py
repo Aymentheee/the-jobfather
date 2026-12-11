@@ -3,7 +3,8 @@
 ``discover("Funding Societies")`` tries the usual board-id spellings (fundingsocieties,
 funding-societies, FundingSocieties, ...Group, ...) on Greenhouse, Lever,
 SmartRecruiters, Ashby and Workable, and reports each live board with how many of
-its postings match the configured countries and target domains.
+its postings match the configured countries and target domains. A Workday board is
+found from its careers-page URL (``discover("https://nvidia.wd5.myworkdayjobs.com/...")``).
 """
 
 from __future__ import annotations
@@ -17,9 +18,24 @@ from pathlib import Path
 import yaml
 
 from .config import BoardCompany, CompanyBoardsCfg, Config
+from .scraping import workday
 from .scraping.ats_boards import AtsBoardSource, _get_json
 
-ATS = ("greenhouse", "lever", "smartrecruiters", "ashby", "workable")
+ATS = ("greenhouse", "lever", "smartrecruiters", "ashby", "workable", "workday")
+# Workday addresses (server number, site name) can't be guessed without hammering a
+# rate-limited API: a Workday board is added from its careers-page URL instead.
+_GUESSED = ATS[:-1]
+
+
+def is_workday_url(text: str) -> bool:
+    return bool(re.search(r"myworkday(jobs|site)\.com/", text))
+
+
+def company_name(query: str) -> str:
+    """Display name for what was searched: the tenant for a Workday URL ("Nvidia")."""
+    if is_workday_url(query):
+        return workday.parse_token(query)[1].capitalize()
+    return query.strip()
 
 
 @dataclass
@@ -53,12 +69,21 @@ def _total(ats: str, token: str) -> int:
         return len(_get_json(f"https://api.ashbyhq.com/posting-api/job-board/{token}")["jobs"])
     if ats == "workable":
         return len(_get_json(f"https://apply.workable.com/api/v1/widget/accounts/{token}")["jobs"])
+    if ats == "workday":
+        data = workday.list_jobs(workday.site_api(token), {}, 0, workday.Pacer(interval=0))
+        return int(data.get("total") or 0)
     return 0
 
 
 def discover(name: str, cfg: Config) -> list[FoundBoard]:
-    """Live boards for ``name``, most matching postings first."""
-    probes = [(ats, tok) for ats in ATS for tok in token_variants(name)]
+    """Live boards for ``name`` (a company name, or a Workday careers-page URL), most
+    matching postings first."""
+    if is_workday_url(name):
+        host, tenant, site = workday.parse_token(name)
+        probes = [("workday", f"{host}/{site}" if host.endswith("myworkdayjobs.com")
+                   else f"{host}/recruiting/{tenant}/{site}")]
+    else:
+        probes = [(ats, tok) for ats in _GUESSED for tok in token_variants(name)]
 
     def probe(item: tuple[str, str]) -> FoundBoard | None:
         ats, token = item
@@ -69,7 +94,8 @@ def discover(name: str, cfg: Config) -> list[FoundBoard]:
         if not total:
             return None
         src = AtsBoardSource(CompanyBoardsCfg(), cfg.search.keywords, cfg.location.countries,
-                             domains=cfg.search.target_domains)
+                             domains=cfg.search.target_domains,
+                             contract_types=cfg.search.contract_types)
         lister = getattr(src, f"_{ats}")
         try:
             matches = len(lister(BoardCompany(name=name, ats=ats, token=token)))

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import cache
 
 # Region presets (UI labels) -> countries.
 REGIONS: dict[str, list[str]] = {
@@ -306,6 +307,11 @@ def _pattern(tokens: set[str]) -> re.Pattern | None:
     return re.compile(rf"(?<![\w-])(?:{alts})(?![\w-])", re.I)
 
 
+@cache
+def _country_pattern(country: str) -> re.Pattern | None:
+    return _pattern(set(_words(country)))
+
+
 @dataclass
 class GeoFilter:
     countries: list[str]                      # effective, canonical
@@ -348,6 +354,12 @@ class GeoFilter:
         if specific or (self._regional and self._regional.search(loc)):
             return "allowed"
         return "unknown"
+
+    def country_of(self, location: str | None) -> str | None:
+        """The first searched country ``location`` names (aliases and cities count,
+        region words such as "APAC" do not)."""
+        return next((c for c in self.countries
+                     if (p := _country_pattern(c)) and p.search(location or "")), None)
 
 
 def geo_filter(location_cfg) -> GeoFilter:
