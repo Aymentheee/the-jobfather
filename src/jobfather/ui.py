@@ -60,6 +60,13 @@ page = st.navigation(
                  "préparation des entretiens.",
         ),
         st.Page(
+            "app_pages/profile.py",
+            title="Profil",
+            icon=":material/person:",
+            help="Enrichis ton profil (seule source de faits des CV) en important plusieurs "
+                 "CV ou en ajoutant expériences et projets à la main.",
+        ),
+        st.Page(
             "app_pages/settings.py",
             title="Paramètres",
             icon=":material/tune:",

@@ -4,7 +4,9 @@
 config.yaml
 profile_fr.yaml
 profile_en.yaml
+profile_*.yaml
 master_cv.tex
+data/backups/
 .env
 google_credentials.json
 *credentials*.json
