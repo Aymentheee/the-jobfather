@@ -50,6 +50,14 @@ CREATE INDEX IF NOT EXISTS idx_app_company ON applications(company);
 """
 
 
+# Application pipeline (as logged in Sheets / the applications table), in board order,
+# and the matching offer status in seen_jobs.
+APPLICATION_TO_OFFER_STATUS = {
+    "Préparée": "prepared", "Envoyée": "applied", "Entretien": "interview",
+    "Offre reçue": "offer", "Refusée": "declined", "Ignorée": "skipped", "Erreur": "error",
+}
+
+
 def _today() -> str:
     """UTC date, matching SQLite's date('now')."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -206,8 +214,9 @@ class JobStore:
             ).fetchall()
             return [dict(r) for r in rows]
 
-    def update_application(self, app_id: int, **fields) -> None:
-        """Update status / notes / follow_up_at of one application row."""
+    def update_application(self, app_id: int, follow_up_days: int = 7, **fields) -> None:
+        """Update status / notes / follow_up_at of one application row. A status
+        change is mirrored on the offer; moving to "Envoyée" schedules a follow-up."""
         allowed = {k: v for k, v in fields.items() if k in ("status", "notes", "follow_up_at")}
         if not allowed:
             return
@@ -215,6 +224,16 @@ class JobStore:
         with self._conn() as conn:
             conn.execute(f"UPDATE applications SET {sets}, updated_at = datetime('now') "
                          "WHERE id = ?", (*allowed.values(), app_id))
+            status = allowed.get("status")
+            if status == "Envoyée" and "follow_up_at" not in allowed:
+                conn.execute("UPDATE applications SET follow_up_at = date('now', ?) "
+                             "WHERE id = ? AND follow_up_at IS NULL",
+                             (f"+{follow_up_days} days", app_id))
+            if status in APPLICATION_TO_OFFER_STATUS:
+                conn.execute(
+                    "UPDATE seen_jobs SET status = ?, last_seen = datetime('now') WHERE job_hash = "
+                    "(SELECT job_hash FROM applications WHERE id = ?)",
+                    (APPLICATION_TO_OFFER_STATUS[status], app_id))
 
     def due_followups(self) -> list[dict]:
         """Sent applications whose follow-up date has come."""

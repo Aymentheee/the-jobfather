@@ -10,7 +10,7 @@ from rich.console import Console
 from rich.table import Table
 
 from .config import Config
-from .dedup import JobStore
+from .dedup import APPLICATION_TO_OFFER_STATUS, JobStore
 from .models import Job
 from .notify import notify_followups, notify_offers
 
@@ -208,13 +208,6 @@ def apply(
         )
 
     _apply_one(cfg, job, score=None, cv_override=cv, with_cover=not no_cover)
-
-
-# Application outcome (as logged in Sheets / the applications table) -> offer status.
-APPLICATION_TO_OFFER_STATUS = {
-    "Préparée": "prepared", "Envoyée": "applied", "Entretien": "interview",
-    "Offre reçue": "offer", "Refusée": "declined", "Ignorée": "skipped",
-}
 
 
 def _track(cfg: Config, job: Job, score, cv_path, status, store=None, tracker=None) -> None:
