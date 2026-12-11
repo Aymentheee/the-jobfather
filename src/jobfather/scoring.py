@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from .config import Config
+import re
+
+from .config import BackgroundItem, Config
 from .geo import geo_filter
 from .llm import LLMClient
 from .models import Job, ScoredJob, ScoreResult
@@ -49,6 +51,14 @@ Reply with ONLY a JSON object with exactly one entry per offer:
 _BATCH_DESCRIPTION = 2500  # chars of description per offer in a batch
 
 
+def _keyword_pattern(words: list[str]) -> re.Pattern[str]:
+    """Whole-word, case-insensitive match of any of ``words`` (plural "s"/"es" allowed);
+    the captured group is the keyword as written in the offer."""
+    alts = "|".join(re.escape(w.strip()) for w in sorted(words, key=len, reverse=True)
+                    if w.strip())
+    return re.compile(rf"(?<![\w-])({alts})(?:e?s)?(?![\w-])", re.IGNORECASE)
+
+
 def detect_language(job: Job, default: str = "fr") -> str:
     """Return 'fr' or 'en' for the offer, falling back to ``default``."""
     text = f"{job.title}\n{job.description}".strip()
@@ -69,6 +79,8 @@ class Scorer:
         self.cfg = cfg
         self.llm = llm or LLMClient()
         self.geo = geo_filter(cfg.location)
+        self.background = [(b, _keyword_pattern(b.keywords)) for b in cfg.background
+                           if any(k.strip() for k in b.keywords)]
 
     # -- cheap pre-filter (no LLM call) ----------------------------------
     def hard_rejected(self, job: Job) -> str | None:
@@ -104,6 +116,26 @@ class Scorer:
             f"- Cities: {', '.join(loc.cities) or 'any'}\n"
             f"- Remote acceptable: {loc.remote}"
         )
+
+    def background_match(self, job: Job) -> tuple[BackgroundItem, list[str]] | None:
+        """The best-paying background item whose keywords the offer names, with the hits."""
+        text = f"{job.company}\n{job.title}\n{job.description or ''}"
+        best = None
+        for item, pattern in self.background:
+            hits = list(dict.fromkeys(h.lower() for h in pattern.findall(text)))
+            if hits and (best is None or item.bonus > best[0].bonus):
+                best = (item, hits)
+        return best
+
+    def _with_background(self, job: Job, res: ScoreResult) -> ScoreResult:
+        """Add the background bonus to a kept verdict (never to a rejection or an error)."""
+        match = None if res.rejected or res.error else self.background_match(job)
+        if match:
+            item, hits = match
+            res.score = min(100, res.score + item.bonus)
+            res.reasons = (f"{res.reasons} · atout {item.name} : {', '.join(hits[:3])} "
+                           f"(+{item.bonus})").lstrip(" ·")
+        return res
 
     def triage(self, jobs: list[Job]) -> list[bool] | None:
         """Keep/drop verdict per job from one LLM call; None if the call failed
@@ -152,7 +184,7 @@ class Scorer:
             res = by_id.get(i) or self._error(job, "offer missing from the batch answer")
             if not res.error and res.language not in ("fr", "en"):
                 res.language = detect_language(job, self.cfg.default_language)
-            results.append(res)
+            results.append(self._with_background(job, res))
         return results
 
     def score(self, job: Job) -> ScoreResult:
@@ -177,7 +209,7 @@ class Scorer:
             return self._error(job, exc)
         if result.language not in ("fr", "en"):
             result.language = detect_language(job, self.cfg.default_language)
-        return result
+        return self._with_background(job, result)
 
     def score_all(self, jobs: list[Job]) -> list[ScoredJob]:
         """Score every job; keep those >= min_score and not rejected."""

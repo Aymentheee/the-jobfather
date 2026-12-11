@@ -28,6 +28,17 @@ search:
     - "January to mid-March 2027"
     - "From mid-April 2027"
 
+# Projects / experiences that earn offers a bonus: a plus, never a requirement.
+# An offer the AI keeps that names one of `keywords` (company, title or description;
+# whole word, plural allowed) gets `bonus` extra points, shown in its reasons.
+# Facts written on the CV stay in profile_*.yaml.
+background: []
+#  - name: "My FinTech side project"
+#    role: "Frontend / UX"
+#    summary: "What it is, for you (not used to match)."
+#    keywords: [fintech, payments, banking, React]
+#    bonus: 10                    # points added to a matching offer (0-50)
+
 location:
   # All of Asia (East + Southeast + Gulf) — excluding South Asia per preference.
   # jobspy sweeps one query per country; the LLM also enforces these.

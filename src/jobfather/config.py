@@ -25,6 +25,19 @@ class SearchCfg(BaseModel):
     availability: list[str] = Field(default_factory=list)
 
 
+class BackgroundItem(BaseModel):
+    """A project or experience that earns offers a bonus: a plus, never a requirement.
+    An offer the scorer keeps that names one of ``keywords`` (company, title or
+    description; whole words, plural allowed) gets ``bonus`` points, in code, so it is
+    the same every time. Facts written on the CV stay in profile_<lang>.yaml."""
+
+    name: str
+    role: str = ""
+    summary: str = ""                  # what the project is, for you (not used to match)
+    keywords: list[str] = Field(default_factory=list)
+    bonus: int = Field(default=10, ge=0, le=50)
+
+
 class LocationCfg(BaseModel):
     countries: list[str] = Field(default_factory=list)
     regions: list[str] = Field(default_factory=list)        # presets, see jobfather.geo.REGIONS
@@ -137,6 +150,7 @@ class TrackingCfg(BaseModel):
 class Config(BaseModel):
     default_language: str = "fr"
     search: SearchCfg = Field(default_factory=SearchCfg)
+    background: list[BackgroundItem] = Field(default_factory=list)
     location: LocationCfg = Field(default_factory=LocationCfg)
     filters: FiltersCfg = Field(default_factory=FiltersCfg)
     sources: SourcesCfg = Field(default_factory=SourcesCfg)

@@ -67,3 +67,36 @@ def test_progress_reaches_total(cfg, store, fake_llm):
     jobs = [make_job("Data Intern"), make_job("Senior Analyst"), make_job("Data Intern 2")]
     score_and_store(cfg, jobs, store, on_progress=lambda i, n: seen.append((i, n)))
     assert seen[-1] == (3, 3)
+
+
+class RecordingLLM(FakeLLM):
+    def __init__(self) -> None:
+        super().__init__()
+        self.users: list[str] = []
+
+    def complete_json(self, system: str, user: str) -> dict:
+        self.users.append(user)
+        return super().complete_json(system, user)
+
+
+def test_background_keywords_add_a_bonus_in_code(cfg, store, monkeypatch):
+    from jobfather import pipeline
+    from jobfather.config import BackgroundItem
+    from jobfather.scoring import Scorer
+
+    llm = RecordingLLM()
+    monkeypatch.setattr(pipeline, "Scorer", lambda c: Scorer(c, llm=llm))
+    cfg.background = [BackgroundItem(name="Kapsys", keywords=["fintech", "payments", " "],
+                                     bonus=15)]
+    jobs = [make_job("Data Analyst Intern", company="Payments Co"),  # word in the company
+            make_job("FinTech Data Intern"),                          # case-insensitive
+            make_job("Paymentsology Intern"),                         # not a whole word
+            make_job("Sales Rep", company="FinTech Ltd")]             # rejected: no bonus
+    res = score_and_store(cfg, jobs, store)
+
+    kept = {job.title: (score, reasons) for job, score, reasons in res["kept"]}
+    assert kept["Data Analyst Intern"] == (95, "fake · atout Kapsys : payments (+15)")
+    assert kept["FinTech Data Intern"][0] == 95
+    assert kept["Paymentsology Intern"][0] == 80
+    assert res["rejected"] == 1
+    assert not any("Kapsys" in u for u in llm.users)  # no extra prompt tokens, no extra call
