@@ -33,6 +33,24 @@ def _slug(value: str) -> str:
     return norm or "company"
 
 
+def restore_bold(master: str, tex: str) -> str:
+    """Put back the bold the master template uses, should the LLM drop it.
+
+    - Item labels: when the master writes ``\\item[\\textbf{Label}]``, any bare
+      ``\\item[Label]`` in the adapted CV gets its ``\\textbf`` back.
+    - Headings: an entry the master shows as ``\\headingBf{Title}{...}`` stays bold
+      even if the adapted CV turned it into ``\\heading`` / ``\\headingIt``.
+    """
+    if re.search(r"\\item\[\\textbf\{", master):
+        tex = re.sub(r"\\item\[(?!\\textbf\{)([^\]\n]+)\]", r"\\item[\\textbf{\1}]", tex)
+    bold_titles = set(re.findall(r"\\headingBf\{([^{}#]*)\}", master))
+    if bold_titles:
+        tex = re.sub(r"\\heading(?:It)?\{([^{}#]*)\}",
+                     lambda m: (f"\\headingBf{{{m.group(1)}}}" if m.group(1) in bold_titles
+                                else m.group(0)), tex)
+    return tex
+
+
 def friendly_llm_error(exc: Exception) -> str:
     """Turn a raw LLM/network exception into a short, actionable message."""
     s = str(exc)
@@ -74,7 +92,7 @@ def generate_cv(
                 ok=False, pdf_path=None, tex_path=None, pages=0,
                 attempts=attempt, message=friendly_llm_error(exc),
             )
-        result = compile_tex(tex, stem, cfg.cv.output_dir)
+        result = compile_tex(restore_bold(master_tex, tex), stem, cfg.cv.output_dir)
         last = result
 
         if not result.ok:
