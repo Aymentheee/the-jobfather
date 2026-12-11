@@ -12,6 +12,7 @@ Kapsys sizes and animations; inputs, buttons and tables stay native Streamlit.
 
 from __future__ import annotations
 
+import importlib
 import math
 import os
 import re
@@ -373,15 +374,31 @@ def inject_css() -> None:
     st.html(f"<style>:root{{{tokens}}}</style>{_CSS}{_icon_css()}")
 
 
+# Cached resources are keyed on the identity of their *current* class: when the
+# code changes while the server runs, Streamlit re-imports the module, the class
+# object changes, and a fresh instance is built instead of serving one of the old
+# class (missing new attributes and still running the old code).
+def _current_class(module: str, name: str) -> type:
+    return getattr(importlib.import_module(module), name)
+
+
 @st.cache_resource
+def _cached_store(db_path: str, impl: int) -> JobStore:
+    return _current_class("jobfather.dedup", "JobStore")(db_path)
+
+
+@st.cache_resource
+def _cached_manager(impl: int) -> ScrapeManager:
+    return _current_class("jobfather.scrape_runner", "ScrapeManager")()
+
+
 def get_store(db_path: str) -> JobStore:
-    return JobStore(db_path)
+    return _cached_store(db_path, id(_current_class("jobfather.dedup", "JobStore")))
 
 
-@st.cache_resource
 def get_scrape_manager() -> ScrapeManager:
     """One background scraper per server, so a run survives page changes."""
-    return ScrapeManager()
+    return _cached_manager(id(_current_class("jobfather.scrape_runner", "ScrapeManager")))
 
 
 def load_config() -> Config:
