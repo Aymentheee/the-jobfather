@@ -18,17 +18,19 @@ ENV PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
     PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 
-# tectonic's glibc build links libstdc++ and graphite2; fontconfig for system fonts.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl fontconfig \
-       libgraphite2-3 libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /usr/local/bin/uv
 
-# Tectonic (XeTeX engine that compiles the CV); TeX packages download on first use.
-RUN curl --proto '=https' --tlsv1.2 -fsSL https://drop-sh.fullyjustified.net | sh \
-    && mv tectonic /usr/local/bin/ \
+# Tectonic (XeTeX engine that compiles the CV), pinned static musl build: the glibc
+# build needs glibc >= 2.38, newer than Debian bookworm. TeX packages download on
+# first use.
+ARG TECTONIC_VERSION=0.17.0
+RUN curl --proto '=https' --tlsv1.2 -fsSL \
+      "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40${TECTONIC_VERSION}/tectonic-${TECTONIC_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+    | tar -xz -C /usr/local/bin tectonic \
     && tectonic --version
 
 WORKDIR /app
