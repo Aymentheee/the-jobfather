@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from jobfather.ui_common import get_store, kicker, load_config, page_header
+from jobfather.ui_common import get_store, load_config, page_header, section, stats_band
 
 # Outcome labels written by the CLI/UI tracker, in badge order.
 _OUTCOMES = ["Préparée", "Envoyée", "Ignorée", "Erreur"]
@@ -16,7 +16,7 @@ store = get_store(cfg.tracking.sqlite.db_path)
 
 page_header(
     "Suivi",
-    "Candidatures",
+    'Tes <span class="gold">candidatures.</span>',
     "Chaque CV préparé, candidature envoyée ou offre ignorée — depuis la CLI ou l'interface.",
 )
 
@@ -28,15 +28,15 @@ if apps.empty:
                  icon=":material/arrow_forward:")
     st.stop()
 
-kicker("En un coup d'œil")
 by_status = apps["status"].value_counts()
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("Total", len(apps))
-c2.metric("Envoyées", int(by_status.get("Envoyée", 0)))
-c3.metric("Préparées", int(by_status.get("Préparée", 0)))
-c4.metric("Entreprises", apps["company"].nunique())
+stats_band([
+    (str(len(apps)), "Au total"),
+    (str(int(by_status.get("Envoyée", 0))), "Candidatures envoyées"),
+    (str(int(by_status.get("Préparée", 0))), "CV + lettres préparés"),
+    (str(apps["company"].nunique()), "Entreprises"),
+])
 
-kicker("Historique")
+section("Historique", "Toutes tes candidatures.", "La plus récente en premier.", left=True)
 table = apps.assign(statut=apps["status"].map(lambda s: [s]))[
     ["applied_at", "company", "position", "platform", "ai_score", "statut", "url", "cv_pdf_path"]
 ]

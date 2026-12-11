@@ -21,7 +21,7 @@ store = get_store(cfg.tracking.sqlite.db_path)
 
 page_header(
     "Gratuit · sans navigateur",
-    "Préparer une candidature",
+    'Préparer une <span class="gold">candidature.</span>',
     "Choisis une offre : The Jobfather adapte ton CV LaTeX (1 page, uniquement des faits "
     "de ton profil) et rédige la lettre dans la langue de l'offre. Tu l'envoies toi-même.",
 )
@@ -46,7 +46,7 @@ def _label(i: int) -> str:
     return f"{r['title']} — {r['company']}" + ("" if s is None else f" · {s}/100")
 
 
-with st.container(border=True):
+with st.container(border=True, key="jf-card-prepare"):
     idx = st.selectbox("Offre", range(len(cands)), format_func=_label)
     row = cands.iloc[idx].to_dict()
     status = clean(row.get("status")) or "new"
@@ -54,7 +54,8 @@ with st.container(border=True):
         clean(row.get("platform")), clean(row.get("location")),
         STATUS_LABELS.get(status, status),
     ] if x))
-    go = st.button("Générer le CV + la lettre", type="primary", icon=":material/auto_awesome:")
+    go = st.button("Générer le CV + la lettre", type="primary", key="jf-btn-prepare",
+                   icon=":material/auto_awesome:")
 
 if go:
     prepare_offer(cfg, job_from_row(row, cfg.default_language), score_of(row))

@@ -3,6 +3,11 @@
 Streamlit runs the entrypoint (``ui.py``) and every page in ``app_pages/`` as a
 standalone script, so whatever they share lives here and is imported absolutely
 (``from jobfather.ui_common import ...``).
+
+The look follows the Kapsys design system (Plus Jakarta Sans, gold accents,
+warm neutrals): landing-style blocks the native widgets can't draw (hero, logo
+marquee, stats band, feature cards, process band) are rendered as HTML with the
+Kapsys sizes and animations; inputs, buttons and tables stay native Streamlit.
 """
 
 from __future__ import annotations
@@ -11,6 +16,7 @@ import math
 import os
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 import pandas as pd
 import streamlit as st
@@ -35,41 +41,329 @@ STATUS_LABELS = {
 }
 STATUS_COLORS = ["#6b8fb5", "#b8963e", "#7a9a6b", "#2e8b57", "#9a9890", "#b0aca2", "#c0504d"]
 
-# Only what the native theme (.streamlit/config.toml) can't express: the
-# Kapsys-style hero, gold eyebrow/kicker labels, gold borderless stat numbers and
-# soft card shadows. Colors inherit the theme so light AND dark modes both work.
+# Lucide icon bodies (ISC license), drawn as stroke SVGs by `icon()`.
+_ICONS = {
+    "arrow-right": '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+    "shield-check": '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 '
+                    '1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 '
+                    '1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+    "globe": '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 '
+             '0-20"/><path d="M2 12h20"/>',
+    "building": '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 '
+                '2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/>'
+                '<path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
+    "trees": '<path d="M10 10v.2A3 3 0 0 1 8.9 16H5a3 3 0 0 1-1-5.8V10a3 3 0 0 1 6 0Z"/>'
+             '<path d="M7 16v6"/><path d="M13 19v3"/><path d="M12 19h8.3a1 1 0 0 0 .7-1.7L18 '
+             '14h.3a1 1 0 0 0 .7-1.7L16 9h.2a1 1 0 0 0 .8-1.7L13 3l-1.4 1.5"/>',
+    "search": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    "sparkles": '<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 '
+                '0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.14 '
+                '1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/>',
+    "file-text": '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 '
+                 '2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    "send": '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+    "lock": '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 '
+            '10 0v4"/>',
+}
+
+
+def icon(name: str) -> str:
+    """Decorative icon. st.html strips inline <svg>, so icons are CSS masks painted
+    in currentColor; size them with the ``--s`` custom property in CSS."""
+    return f'<span class="jf-i jf-i-{name}" aria-hidden="true"></span>'
+
+
+def _icon_css() -> str:
+    rules = []
+    for name, body in _ICONS.items():
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+               'stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+               f"{body}</svg>")
+        uri = "data:image/svg+xml," + quote(svg)
+        rules.append(f'.jf-i-{name}{{-webkit-mask-image:url("{uri}");mask-image:url("{uri}")}}')
+    return ("<style>.jf-i{display:inline-block;flex-shrink:0;width:var(--s,22px);"
+            "height:var(--s,22px);background:currentColor;-webkit-mask:no-repeat center/contain;"
+            f"mask:no-repeat center/contain}}{''.join(rules)}</style>")
+
+
+# Kapsys neutrals per appearance; gold accents are shared.
+_THEME_VARS = {
+    "light": {
+        "ink": "#1a1a2e", "ink2": "#504e49", "muted": "#6b6862", "soft": "#918e86",
+        "card": "#ffffff", "cream": "#f8f7f4", "line": "#eae9e4", "line2": "#d8d6cf",
+        "dark": "#141318", "glass": "rgba(255,255,255,.95)",
+        "shadow-md": "0 4px 16px rgba(26,26,46,.06)", "shadow-xl": "0 24px 60px rgba(26,26,46,.12)",
+    },
+    "dark": {
+        "ink": "#ecebe6", "ink2": "#c9c6bf", "muted": "#a8a59d", "soft": "#85827b",
+        "card": "#1c1b24", "cream": "#17161d", "line": "#2a2933", "line2": "#3a3944",
+        "dark": "#0c0b10", "glass": "rgba(28,27,36,.92)",
+        "shadow-md": "0 4px 16px rgba(0,0,0,.35)", "shadow-xl": "0 24px 60px rgba(0,0,0,.5)",
+    },
+}
+
 _CSS = """
 <style>
+  :root {
+    --jf-gold: #b8963e; --jf-gold-light: #c9a84f; --jf-gold-bg: rgba(184,150,62,.08);
+    --jf-gold-border: rgba(184,150,62,.28); --jf-ease: cubic-bezier(.4,0,.2,1);
+  }
+  html, body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
   header[data-testid="stHeader"] { background: transparent; }
 
-  .jf-eyebrow, .jf-kicker {
-    color: #b8963e; font-weight: 700; letter-spacing: .16em; text-transform: uppercase;
+  /* ---- motion (Kapsys) ---- */
+  @keyframes jfFadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+  @keyframes jfMarquee { to { transform: translateX(-50%); } }
+  @keyframes jfFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  @keyframes jfPulse {
+    0% { transform: scale(.95); box-shadow: 0 0 0 0 rgba(16,185,129,.7); }
+    70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(16,185,129,0); }
+    100% { transform: scale(.95); box-shadow: 0 0 0 0 rgba(16,185,129,0); }
   }
-  .jf-eyebrow { font-size: .8rem; margin-bottom: 14px; }
-  .jf-kicker { font-size: .76rem; margin: 4px 0 -6px; }
+  /* "backwards" so hover transforms still work once the entrance is over */
+  .jf-anim { animation: jfFadeUp .6s ease backwards; animation-delay: var(--d, 0s); }
 
+  /* ---- overline / section headers ---- */
+  .jf-overline {
+    font-size: .8rem; font-weight: 700; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--jf-gold); margin-bottom: .75rem;
+  }
+  .jf-overline.small { font-size: .74rem; margin-bottom: .25rem; }
+  .jf-section { text-align: center; max-width: 760px; margin: 3.5rem auto 2.25rem; }
+  .jf-section.left { text-align: left; max-width: none; margin: 2.5rem 0 1.25rem; }
+  .jf-section h2, .jf-page h1 {
+    font-weight: 800; letter-spacing: -.02em; line-height: 1.15; margin: 0 0 1rem; padding: 0;
+    color: var(--jf-ink);
+  }
+  .jf-section h2 { font-size: clamp(2rem, 3.5vw, 2.8rem); }
+  .jf-section.left h2 { font-size: clamp(1.5rem, 2.4vw, 1.9rem); margin-bottom: .5rem; }
+  .jf-section h2 .gold, .jf-page h1 .gold { color: var(--jf-gold); }
+  .jf-section-desc { font-size: 1.1rem; line-height: 1.6; color: var(--jf-muted); max-width: 600px; margin: 0 auto; }
+  .jf-section.left .jf-section-desc { margin: 0; font-size: 1rem; }
+
+  /* ---- page header (app pages) ---- */
+  .jf-page { margin: .5rem 0 2rem; }
+  .jf-page h1 { font-size: clamp(2.2rem, 3.6vw, 2.8rem); margin-bottom: .75rem; }
+  .jf-page p { font-size: 1.1rem; line-height: 1.7; color: var(--jf-muted); max-width: 720px; margin: 0; }
+
+  /* ---- hero ---- */
+  .jf-hero { padding: 1.5rem 0 .25rem; }
+  .jf-hero .jf-overline { letter-spacing: .18em; margin-bottom: 1rem; }
   .jf-hero h1 {
-    font-size: 2.8rem; font-weight: 800; line-height: 1.05; letter-spacing: -.025em;
-    margin: 0; max-width: 20ch; color: inherit;
+    font-size: clamp(2.4rem, 3.6vw, 3.6rem); font-weight: 800; line-height: 1.12;
+    letter-spacing: -.03em; margin: 0 0 1.5rem; padding: 0; color: var(--jf-ink);
   }
-  .jf-hero h1 .gold { color: #b8963e; }
-  .jf-hero p {
-    font-size: 1.08rem; line-height: 1.6; margin: 16px 0 4px; max-width: 62ch; opacity: .72;
+  .jf-hero h1 .gold { color: var(--jf-gold); }
+  .jf-hero-desc { font-size: 1.15rem; line-height: 1.7; color: var(--jf-muted); max-width: 650px; margin: 0 0 1.75rem; }
+  .jf-tags { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: .75rem; }
+  .jf-tag {
+    background: var(--jf-cream); border: 1px solid var(--jf-line2); border-radius: 20px;
+    padding: .4rem .85rem; font-size: .85rem; font-weight: 600; color: var(--jf-ink2);
+    transition: all .25s var(--jf-ease);
+  }
+  .jf-tag:hover { border-color: var(--jf-gold); color: var(--jf-gold); background: var(--jf-gold-bg); }
+  .jf-trust { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; font-size: .88rem; color: var(--jf-ink2); }
+  .jf-trust-item { display: flex; align-items: center; gap: .4rem; }
+  .jf-trust .stars { color: #f59e0b; letter-spacing: 1.5px; }
+  .jf-trust .sep { color: var(--jf-soft); }
+  .jf-trust .jf-i { color: var(--jf-gold); --s: 16px; }
+  .jf-how-visual .jf-i { --s: 56px; }
+
+  /* hero visual: floating stack of top offers + live badge */
+  .jf-visual { position: relative; padding: 1.5rem .75rem 3.25rem; }
+  .jf-stack { position: relative; animation: jfFloat 6s ease-in-out infinite; }
+  .jf-stack .ghost {
+    position: absolute; inset: 14px -10px -14px 10px; background: var(--jf-card);
+    border: 1px solid var(--jf-line); border-radius: 20px; transform: rotate(3deg); opacity: .7;
+  }
+  .jf-stack .ghost.far { inset: 28px -20px -28px 20px; transform: rotate(6deg); opacity: .4; }
+  .jf-board {
+    position: relative; background: var(--jf-card); border: 1px solid var(--jf-line);
+    border-radius: 20px; box-shadow: var(--jf-shadow-xl); padding: 1.4rem 1.5rem .6rem;
+  }
+  .jf-board-head {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: .4rem;
+    font-size: .74rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--jf-soft);
+  }
+  .jf-offer { display: flex; align-items: center; gap: .9rem; padding: .85rem 0; border-top: 1px solid var(--jf-line); }
+  .jf-board-head + .jf-offer { border-top: none; }
+  .jf-offer-logo {
+    width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center;
+    justify-content: center; font-weight: 800; font-size: .85rem; color: var(--jf-gold);
+    background: var(--jf-gold-bg); border: 1px solid var(--jf-gold-border);
+  }
+  .jf-offer-main { flex: 1; min-width: 0; }
+  .jf-offer-title, .jf-offer-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .jf-offer-title { font-weight: 700; font-size: .95rem; color: var(--jf-ink); }
+  .jf-offer-sub { font-size: .8rem; color: var(--jf-muted); }
+  .jf-score {
+    font-weight: 800; font-size: .82rem; color: var(--jf-gold); background: var(--jf-gold-bg);
+    border: 1px solid var(--jf-gold-border); border-radius: 20px; padding: .2rem .6rem; flex-shrink: 0;
+  }
+  .jf-badge-float {
+    position: absolute; left: 0; bottom: .25rem; display: flex; align-items: center; gap: .75rem;
+    background: var(--jf-glass); backdrop-filter: blur(10px); border: 1px solid var(--jf-line2);
+    border-radius: 12px; padding: .75rem 1.1rem; box-shadow: 0 10px 30px rgba(0,0,0,.08);
+  }
+  .jf-badge-float strong { display: block; font-size: .9rem; color: var(--jf-ink); }
+  .jf-badge-float span { font-size: .78rem; color: var(--jf-muted); }
+  .jf-pulse { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: #10b981; animation: jfPulse 2s infinite; }
+  .jf-pulse.idle { background: var(--jf-gold); animation: none; }
+
+  /* ---- logo marquee ---- */
+  .jf-logos {
+    padding: 2.25rem 0; margin: 1.75rem 0 .5rem; background: var(--jf-cream); overflow: hidden;
+    border: 1px solid var(--jf-line); border-radius: 20px;
+  }
+  .jf-logos p {
+    text-align: center; font-size: .75rem; text-transform: uppercase; letter-spacing: .18em;
+    font-weight: 700; color: var(--jf-soft); margin: 0 0 1.25rem;
+  }
+  .jf-marquee {
+    mask-image: linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  }
+  .jf-marquee-track { display: flex; gap: 4rem; width: max-content; animation: jfMarquee 45s linear infinite; }
+  .jf-marquee:hover .jf-marquee-track { animation-play-state: paused; }
+  .jf-marquee-item {
+    font-weight: 700; font-size: 1.25rem; letter-spacing: -.02em; color: var(--jf-ink2);
+    opacity: .8; white-space: nowrap; transition: all .25s var(--jf-ease);
+  }
+  .jf-marquee-item:hover { opacity: 1; color: var(--jf-gold); }
+
+  /* ---- stats band ---- */
+  .jf-stats {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; text-align: center;
+    padding: 2.75rem 1.5rem; margin: 1.25rem 0; background: var(--jf-cream);
+    border: 1px solid var(--jf-line); border-radius: 20px;
+  }
+  .jf-stat-value { font-size: 2.5rem; font-weight: 800; color: var(--jf-gold); letter-spacing: -.02em; line-height: 1.2; margin-bottom: .4rem; }
+  .jf-stat-label { font-size: .9rem; font-weight: 500; color: var(--jf-muted); }
+
+  /* ---- feature cards ---- */
+  .jf-features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.75rem; margin-bottom: 1rem; }
+  .jf-feature {
+    padding: 1.75rem 2rem; border-radius: 20px; border: 1px solid var(--jf-line);
+    background: var(--jf-card); transition: all .25s var(--jf-ease);
+  }
+  .jf-feature:hover { border-color: var(--jf-gold-border); box-shadow: var(--jf-shadow-md); transform: translateY(-3px); }
+  .jf-feature.off { opacity: .55; }
+  .jf-feature-head { display: flex; align-items: center; gap: .85rem; margin-bottom: .75rem; }
+  .jf-feature-icon { color: var(--jf-gold); width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .jf-feature h3 { font-size: 1.2rem; font-weight: 700; margin: 0; padding: 0; color: var(--jf-ink); }
+  .jf-feature p { color: var(--jf-muted); font-size: .95rem; line-height: 1.6; margin: 0; }
+
+  /* ---- "how it works" dark band ---- */
+  .jf-how {
+    background: var(--jf-dark); color: #fff; border: 1px solid var(--jf-line); border-radius: 28px;
+    padding: 4.5rem 2.5rem 4rem; margin: 3.5rem 0 1.5rem;
+  }
+  .jf-how .jf-section { margin-top: 0; margin-bottom: 3.5rem; }
+  .jf-how .jf-section h2 { color: #fff; }
+  .jf-how .jf-section-desc { color: #918e86; }
+  .jf-how-wrap { position: relative; }
+  .jf-how-line, .jf-how-fill {
+    position: absolute; top: calc(150px + 1.5rem + 22px); left: 16.66%; height: 4px;
+    transform: translateY(-50%); border-radius: 2px; z-index: 0;
+  }
+  .jf-how-line { width: 66.66%; background: rgba(255,255,255,.1); }
+  .jf-how-fill { width: 66.66%; background: var(--jf-gold); box-shadow: 0 0 10px rgba(212,175,55,.5); }
+  .jf-how-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3rem; position: relative; z-index: 1; }
+  .jf-how-step { display: flex; flex-direction: column; align-items: center; gap: 1.5rem; text-align: center; }
+  .jf-how-visual {
+    width: 100%; height: 150px; display: flex; align-items: center; justify-content: center;
+    color: var(--jf-gold); background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06);
+    border-radius: 28px; transition: all .25s var(--jf-ease);
+  }
+  .jf-how-visual:hover { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.12); transform: translateY(-4px); }
+  /* default = final state (used when scroll-driven animations aren't supported) */
+  .jf-how-num {
+    width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center;
+    justify-content: center; font-weight: 900; font-size: 1.15rem; border: 3px solid var(--jf-gold);
+    background: var(--jf-gold); color: #141318; box-shadow: 0 4px 15px rgba(212,175,55,.4); transform: scale(1.1);
+  }
+  .jf-how-step h4 { font-size: 1.5rem; font-weight: 800; margin: 0 0 .75rem; padding: 0; color: #fff; }
+  .jf-how-step p { color: #b8b5ad; font-size: 1.05rem; line-height: 1.6; font-weight: 500; margin: 0; }
+  @keyframes jfFill { from { width: 0; } to { width: 66.66%; } }
+  @keyframes jfNum {
+    from { background: #141318; color: var(--jf-gold); box-shadow: none; transform: none; }
+    to { background: var(--jf-gold); color: #141318; box-shadow: 0 4px 15px rgba(212,175,55,.4); transform: scale(1.1); }
+  }
+  @supports (animation-timeline: view()) {
+    /* finishes by the time the line reaches 60% of the viewport height, so even a
+       tall screen at the bottom of the page sees it complete */
+    .jf-how-fill { animation: jfFill linear both; animation-timeline: view(); animation-range: entry 100% cover 40%; }
+    .jf-how-num { animation: jfNum linear both; animation-timeline: view(); }
+    .jf-how-step:nth-child(1) .jf-how-num { animation-range: cover 8% cover 12%; }
+    .jf-how-step:nth-child(2) .jf-how-num { animation-range: cover 22% cover 26%; }
+    .jf-how-step:nth-child(3) .jf-how-num { animation-range: cover 36% cover 40%; }
   }
 
-  div[data-testid="stMetric"] { background: transparent; border: none; box-shadow: none; padding: 2px 0; }
-  div[data-testid="stMetricValue"] { color: #b8963e; }
-  div[data-testid="stMetricLabel"] p {
-    font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; opacity: .72;
+  /* ---- dark CTA (a keyed st.container, so it can hold a real button) ---- */
+  .st-key-jf-cta {
+    position: relative; overflow: hidden; text-align: center; color: #fff;
+    background: linear-gradient(to bottom, var(--jf-dark) 0%, #16161a 100%);
+    border: 1px solid var(--jf-line); border-radius: 28px; padding: 4.5rem 2rem; margin-top: 1.5rem;
   }
+  .st-key-jf-cta::before {
+    content: ''; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    width: min(800px, 90%); height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(212,175,55,.4), transparent);
+  }
+  .st-key-jf-cta::after {
+    content: ''; position: absolute; bottom: 0; left: 50%; transform: translate(-50%, 50%);
+    width: 600px; height: 600px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, rgba(212,175,55,.08) 0%, transparent 70%);
+  }
+  .st-key-jf-cta > * { position: relative; z-index: 1; }
+  .jf-cta h2 { color: #fff; font-size: clamp(2rem, 3.5vw, 3rem); font-weight: 800; letter-spacing: -.02em; margin: 0 0 1rem; padding: 0; }
+  .jf-cta p { color: #918e86; font-size: 1.1rem; max-width: 550px; margin: 0 auto .75rem; }
 
-  div[data-testid="stVerticalBlockBorderWrapper"] { box-shadow: 0 4px 18px rgba(0, 0, 0, .05); }
+  /* ---- native widgets, keyed ---- */
+  [class*="st-key-jf-btn"] button { transition: all .25s var(--jf-ease); }
+  [class*="st-key-jf-btn"] button:hover { transform: translateY(-1px); }
+  [class*="st-key-jf-btn-"] button { box-shadow: 0 2px 8px rgba(184,150,62,.25); }
+  [class*="st-key-jf-btn-"] button:hover { box-shadow: 0 4px 16px rgba(184,150,62,.3); }
+  .st-key-jf-btn-hero button, .st-key-jf-btn2-hero button, .st-key-jf-btn-cta button {
+    padding: .95rem 2.4rem; min-height: 3.3rem;
+  }
+  .st-key-jf-btn-hero button p, .st-key-jf-btn2-hero button p, .st-key-jf-btn-cta button p {
+    font-size: 1.08rem; font-weight: 600;
+  }
+  [class*="st-key-jf-card"] { border-radius: 20px !important; transition: box-shadow .25s var(--jf-ease); }
+  [class*="st-key-jf-card"]:hover { box-shadow: var(--jf-shadow-md); }
+
+  /* ---- sidebar navigation (Kapsys rail) ---- */
+  [data-testid="stSidebarNav"] a {
+    padding: .65rem 1rem; border-radius: 8px; border-left: 3px solid transparent;
+    transition: all .2s ease;
+  }
+  [data-testid="stSidebarNav"] a span { font-size: .97rem; font-weight: 500; }
+  [data-testid="stSidebarNav"] a[aria-current="page"] { border-left-color: var(--jf-gold); }
+  [data-testid="stSidebarNav"] a[aria-current="page"] span { font-weight: 600; }
+
+  /* ---- responsive & reduced motion ---- */
+  @media (max-width: 1024px) {
+    .jf-features { grid-template-columns: 1fr 1fr; }
+    .jf-stats { grid-template-columns: repeat(2, 1fr); }
+    .jf-how-grid { grid-template-columns: 1fr; }
+    .jf-how-line, .jf-how-fill { display: none; }
+  }
+  @media (max-width: 640px) {
+    .jf-features, .jf-stats { grid-template-columns: 1fr; }
+    .jf-hero h1 { font-size: 2.2rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .jf-anim, .jf-stack, .jf-marquee-track, .jf-pulse, .jf-how-fill, .jf-how-num { animation: none !important; }
+  }
 </style>
 """
 
 
 def inject_css() -> None:
-    st.html(_CSS)
+    mode = "dark" if st.context.theme.type == "dark" else "light"
+    tokens = ";".join(f"--jf-{k}:{v}" for k, v in _THEME_VARS[mode].items())
+    st.html(f"<style>:root{{{tokens}}}</style>{_CSS}{_icon_css()}")
 
 
 @st.cache_resource
@@ -92,32 +386,135 @@ def load_config() -> Config:
         st.stop()
 
 
-def hero(eyebrow: str, title_html: str, subtitle: str) -> None:
-    """Kapsys-style hero: gold eyebrow, big tight heading, muted subtitle.
+# ---- Kapsys blocks ----------------------------------------------------------
+def kicker(text: str) -> None:
+    """Small gold uppercase label (Kapsys overline)."""
+    st.html(f'<div class="jf-overline small">{escape(text)}</div>')
 
-    ``title_html`` may wrap the accent words in ``<span class="gold">``.
-    """
+
+def section(overline: str, title_html: str, desc: str | None = None, *, left: bool = False) -> None:
+    """Section header: overline + big title (+ description). Centered like Kapsys."""
+    desc_html = f'<p class="jf-section-desc">{escape(desc)}</p>' if desc else ""
     st.html(
-        '<div class="jf-hero">'
-        f'<div class="jf-eyebrow">{escape(eyebrow)}</div>'
-        f"<h1>{title_html}</h1>"
-        f"<p>{escape(subtitle)}</p>"
-        "</div>"
+        f'<div class="jf-section{" left" if left else ""} jf-anim">'
+        f'<div class="jf-overline">{escape(overline)}</div>'
+        f"<h2>{title_html}</h2>{desc_html}</div>"
     )
 
 
-def kicker(text: str) -> None:
-    """Small gold uppercase label shown above a section heading."""
-    st.html(f'<div class="jf-kicker">{escape(text)}</div>')
+def page_header(overline: str, title_html: str, desc: str | None = None) -> None:
+    """Top of an app page: overline + page title (the page's only h1)."""
+    desc_html = f"<p>{escape(desc)}</p>" if desc else ""
+    st.html(
+        '<div class="jf-page">'
+        f'<div class="jf-overline jf-anim">{escape(overline)}</div>'
+        f'<h1 class="jf-anim" style="--d:.06s">{title_html}</h1>'
+        f'<div class="jf-anim" style="--d:.12s">{desc_html}</div></div>'
+    )
 
 
-def page_header(kicker_text: str, title: str, caption: str | None = None) -> None:
-    kicker(kicker_text)
-    st.title(title)
-    if caption:
-        st.caption(caption)
+def hero_text(overline: str, title_html: str, desc: str, tags: list[str]) -> None:
+    tags_html = "".join(f'<span class="jf-tag">{escape(t)}</span>' for t in tags)
+    st.html(
+        '<div class="jf-hero">'
+        f'<div class="jf-overline jf-anim">{escape(overline)}</div>'
+        f'<h1 class="jf-anim" style="--d:.08s">{title_html}</h1>'
+        f'<p class="jf-hero-desc jf-anim" style="--d:.16s">{escape(desc)}</p>'
+        f'<div class="jf-tags jf-anim" style="--d:.24s">{tags_html}</div></div>'
+    )
 
 
+def trust_row(items: list[tuple[str, str]]) -> None:
+    """Kapsys hero trust line: (icon-or-'stars', text) items separated by dots."""
+    parts = []
+    for ic, text in items:
+        lead = '<span class="stars">★★★★★</span>' if ic == "stars" else icon(ic)
+        parts.append(f'<div class="jf-trust-item">{lead}<span>{text}</span></div>')
+    st.html(f'<div class="jf-trust jf-anim" style="--d:.4s">{"<span class=sep>•</span>".join(parts)}</div>')
+
+
+def hero_visual(offers: list[dict], badge_title: str, badge_sub: str, live: bool) -> None:
+    """Floating stack of the best offers + a live status badge (Kapsys hero visual)."""
+    rows = []
+    for o in offers:
+        initials = "".join(w[0] for w in str(o["company"]).split()[:2]).upper() or "?"
+        score = "" if o.get("score") is None else f'<span class="jf-score">{int(o["score"])}</span>'
+        rows.append(
+            '<div class="jf-offer">'
+            f'<div class="jf-offer-logo">{escape(initials)}</div>'
+            '<div class="jf-offer-main">'
+            f'<div class="jf-offer-title">{escape(str(o["title"]))}</div>'
+            f'<div class="jf-offer-sub">{escape(str(o["company"]))} · {escape(str(o.get("location") or ""))}</div>'
+            f"</div>{score}</div>"
+        )
+    if not rows:
+        rows.append('<div class="jf-offer"><div class="jf-offer-main">'
+                    '<div class="jf-offer-sub">Lance un premier scraping pour voir tes meilleures '
+                    "offres ici.</div></div></div>")
+    st.html(
+        '<div class="jf-visual jf-anim" style="--d:.2s">'
+        '<div class="jf-stack"><div class="ghost far"></div><div class="ghost"></div>'
+        '<div class="jf-board"><div class="jf-board-head"><span>Meilleures offres</span>'
+        f"<span>Score IA</span></div>{''.join(rows)}</div></div>"
+        '<div class="jf-badge-float">'
+        f'<div class="jf-pulse{"" if live else " idle"}"></div>'
+        f"<div><strong>{escape(badge_title)}</strong><span>{escape(badge_sub)}</span></div>"
+        "</div></div>"
+    )
+
+
+def marquee(label: str, names: list[str]) -> None:
+    items = "".join(f'<span class="jf-marquee-item">{escape(n)}</span>' for n in names * 2)
+    st.html(f'<div class="jf-logos jf-anim"><p>{escape(label)}</p>'
+            f'<div class="jf-marquee"><div class="jf-marquee-track">{items}</div></div></div>')
+
+
+def stats_band(items: list[tuple[str, str]]) -> None:
+    cells = "".join(
+        f'<div class="jf-anim" style="--d:{i * .08:.2f}s"><div class="jf-stat-value">{escape(v)}</div>'
+        f'<div class="jf-stat-label">{escape(label)}</div></div>'
+        for i, (v, label) in enumerate(items)
+    )
+    st.html(f'<div class="jf-stats">{cells}</div>')
+
+
+def feature_cards(cards: list[tuple[str, str, str, bool]]) -> None:
+    """Kapsys feature grid: (icon, title, text, enabled) cards with hover lift."""
+    html_cards = "".join(
+        f'<div class="jf-feature jf-anim{"" if on else " off"}" style="--d:{i * .08:.2f}s">'
+        f'<div class="jf-feature-head"><div class="jf-feature-icon">{icon(ic)}</div>'
+        f"<h3>{escape(title)}</h3></div><p>{escape(text)}</p></div>"
+        for i, (ic, title, text, on) in enumerate(cards)
+    )
+    st.html(f'<div class="jf-features">{html_cards}</div>')
+
+
+def process_band(overline: str, title_html: str, desc: str,
+                 steps: list[tuple[str, str, str]]) -> None:
+    """Dark "how it works" band: 3 numbered steps joined by a scroll-filled line."""
+    html_steps = "".join(
+        '<div class="jf-how-step">'
+        f'<div class="jf-how-visual">{icon(ic)}</div>'
+        f'<div class="jf-how-num">{n}</div>'
+        f"<div><h4>{escape(title)}</h4><p>{escape(text)}</p></div></div>"
+        for n, (ic, title, text) in enumerate(steps, 1)
+    )
+    st.html(
+        '<div class="jf-how">'
+        f'<div class="jf-section"><div class="jf-overline">{escape(overline)}</div>'
+        f'<h2>{title_html}</h2><p class="jf-section-desc">{escape(desc)}</p></div>'
+        '<div class="jf-how-wrap"><div class="jf-how-line"></div><div class="jf-how-fill"></div>'
+        f'<div class="jf-how-grid">{html_steps}</div></div></div>'
+    )
+
+
+def cta_copy(overline: str, title: str, desc: str) -> None:
+    """Text of the dark CTA; call inside ``st.container(key="jf-cta")``."""
+    st.html(f'<div class="jf-cta"><div class="jf-overline">{escape(overline)}</div>'
+            f"<h2>{escape(title)}</h2><p>{escape(desc)}</p></div>")
+
+
+# ---- data helpers -----------------------------------------------------------
 def offers_dataframe(store: JobStore) -> pd.DataFrame:
     return pd.DataFrame(store.list_seen())
 

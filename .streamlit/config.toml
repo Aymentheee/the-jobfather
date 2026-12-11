@@ -7,16 +7,16 @@
 font = "'Plus Jakarta Sans':https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
 headingFont = "'Plus Jakarta Sans':https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
 headingFontWeights = [800, 800, 700, 700, 600, 600]
-headingFontSizes = ["2.5rem", "1.7rem", "1.25rem", "1.05rem", "0.95rem", "0.85rem"]
-baseFontWeight = 450
+headingFontSizes = ["2.6rem", "2rem", "1.35rem", "1.2rem", "1rem", "0.9rem"]
+baseFontWeight = 400
 
 # Big gold stat numbers (the Kapsys "5,400 € / 300+ / 2 min / 100%" row).
 metricValueFontSize = "2.4rem"
 metricValueFontWeight = 800
 
-# Rounded, soft shapes.
-baseRadius = "14px"
-buttonRadius = "10px"
+# Kapsys radii: 12px controls (cards use 20px via CSS).
+baseRadius = "12px"
+buttonRadius = "12px"
 showSidebarBorder = true
 
 paddingTop = "2rem"
@@ -25,10 +25,10 @@ paddingBottom = "3rem"
 [theme.light]
 primaryColor = "#b8963e"               # gold — buttons, links, accents
 backgroundColor = "#fdfcfa"            # warm white
-secondaryBackgroundColor = "#f4f2ed"   # cream (cards, widgets)
+secondaryBackgroundColor = "#f5f4f1"   # Kapsys gray-50 (inputs, widgets)
 textColor = "#1a1a2e"                  # navy ink
 linkColor = "#9c7d33"
-borderColor = "#e7e4dc"
+borderColor = "#d8d6cf"                # Kapsys gray-200 (input borders)
 chartCategoricalColors = ["#b8963e", "#1a1a2e", "#6b8fb5", "#c96f4a", "#7a9a6b", "#8a7fb0", "#9c7d33"]
 
 [theme.light.sidebar]

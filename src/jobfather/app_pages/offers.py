@@ -1,4 +1,4 @@
-"""Offres — browse, filter and inspect every collected offer."""
+"""Offres — browse, filter and inspect every collected offer (Kapsys landing layout)."""
 
 from __future__ import annotations
 
@@ -10,15 +10,23 @@ from jobfather.ui_common import (
     STATUS_COLORS,
     STATUS_LABELS,
     clean,
+    cta_copy,
+    get_scrape_manager,
     get_store,
-    hero,
+    hero_text,
+    hero_visual,
     job_from_row,
     kicker,
     load_config,
+    marquee,
     offers_dataframe,
     prepare_offer,
+    process_band,
     score_of,
+    section,
+    stats_band,
     track,
+    trust_row,
 )
 
 _SCORE_BINS = [0, 20, 40, 60, 80, 101]
@@ -60,7 +68,7 @@ def offer_drawer(row: dict, cfg: Config) -> None:
     with st.container(horizontal=True):
         if job.url:
             st.link_button("Voir l'offre", job.url, icon=":material/open_in_new:")
-        do_prepare = st.button("Préparer CV + lettre", type="primary",
+        do_prepare = st.button("Préparer CV + lettre", type="primary", key="jf-btn-drawer",
                                icon=":material/auto_awesome:")
         if st.button("Marquer candidatée", icon=":material/send:"):
             track(cfg, job, score, None, "Envoyée")
@@ -76,40 +84,66 @@ def offer_drawer(row: dict, cfg: Config) -> None:
 
 cfg = load_config()
 store = get_store(cfg.tracking.sqlite.db_path)
+run = get_scrape_manager().current
 df = offers_dataframe(store)
+boards = cfg.sources.company_boards.companies if cfg.sources.company_boards.enabled else []
+countries = cfg.location.countries
 
-# ---- Hero ------------------------------------------------------------------
-n_boards = len(cfg.sources.company_boards.companies) if cfg.sources.company_boards.enabled else 0
-hero(
-    "✦ Assistant de candidature intelligent",
-    'Trouvez le bon stage et <span class="gold">automatisez</span> vos candidatures.',
-    "Scrapez LinkedIn, Indeed et les career boards des plus grands groupes d'Asie, "
-    "filtrez les offres par score, et préparez un CV + une lettre sur mesure pour "
-    "chacune — proprement.",
-)
-with st.container(horizontal=True, vertical_alignment="center"):
-    if st.button("Lancer un scraping", type="primary", icon=":material/arrow_forward:",
-                 icon_position="right"):
-        st.switch_page("app_pages/scrape.py")
-    st.caption(f":material/verified: LinkedIn · Indeed · WTTJ · {n_boards} career boards"
-               "  •  :material/lock: Données 100 % locales (SQLite)")
+# ---- Hero: copy + CTAs on the left, floating "best offers" stack on the right ----
+left, right = st.columns([1.15, 1], gap="large", vertical_alignment="center")
+with left:
+    hero_text(
+        "✦ Assistant de candidature intelligent",
+        'Trouvez le bon stage et <span class="gold">automatisez vos candidatures.</span>',
+        "Scrapez LinkedIn, Indeed et les career boards des plus grands groupes d'Asie, "
+        "filtrez les offres par score IA et préparez un CV + une lettre sur mesure pour "
+        "chacune — en quelques minutes.",
+        list(cfg.search.target_domains) + countries[:6]
+        + ([f"+{len(countries) - 6} pays"] if len(countries) > 6 else []),
+    )
+    with st.container(horizontal=True, vertical_alignment="center"):
+        if st.button("Lancer un scraping", type="primary", key="jf-btn-hero",
+                     icon=":material/arrow_forward:", icon_position="right"):
+            st.switch_page("app_pages/scrape.py")
+        if st.button("Préparer une candidature", key="jf-btn2-hero"):
+            st.switch_page("app_pages/prepare.py")
+    trust_row([
+        ("stars", f"<strong>{len(boards)} career boards</strong> lus en entier"),
+        ("shield-check", "Données 100 % locales (SQLite)"),
+    ])
+with right:
+    best = []
+    if not df.empty:
+        ranked = df[df["status"] != "rejected"].dropna(subset=["score"])
+        best = ranked.sort_values("score", ascending=False).head(4).to_dict("records")
+    if run is not None and run.running:
+        badge = ("Scraping en cours", run.phase)
+    else:
+        badge = (f"{len(df)} offres suivies", f"dans {len(countries)} pays d'Asie")
+    hero_visual(best, *badge, live=run is not None and run.running)
 
-# ---- Stat band -------------------------------------------------------------
+# ---- Company marquee + stats band ------------------------------------------
+if boards:
+    marquee(f"Les career boards de {len(boards)} grands groupes", [c.name for c in boards])
 counts = store.status_counts()
-kicker("En un coup d'œil")
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("Offres en base", sum(counts.values()))
-c2.metric("Retenues", counts.get("scored", 0))
-c3.metric("Préparées", counts.get("prepared", 0))
-c4.metric("Candidatées", counts.get("applied", 0))
+stats_band([
+    (f"{sum(counts.values()):,}".replace(",", " "), "Offres en base"),
+    (str(counts.get("scored", 0)), "Retenues par l'IA"),
+    (str(counts.get("prepared", 0)), "CV + lettres préparés"),
+    (str(counts.get("applied", 0)), "Candidatures envoyées"),
+])
 
 if df.empty:
     st.info("Aucune offre en base pour l'instant. Lance un premier scraping.",
             icon=":material/travel_explore:")
     st.stop()
 
+# ---- Score distribution ------------------------------------------------------
 scored = df.dropna(subset=["score"])
 if not scored.empty:
+    section("Analyse", "Répartition des scores.",
+            "Le score IA (0-100) mesure l'adéquation de chaque offre à tes critères, "
+            "par source.")
     scored = scored.assign(
         tranche=pd.cut(scored["score"], bins=_SCORE_BINS, right=False, labels=_SCORE_LABELS)
     )
@@ -120,8 +154,7 @@ if not scored.empty:
     wide.columns = [str(c) for c in wide.columns]
     wide["tranche"] = wide["tranche"].astype(str)
     platforms = [c for c in wide.columns if c != "tranche"]
-    with st.container(border=True):
-        st.markdown("**Répartition des scores IA par plateforme**")
+    with st.container(border=True, key="jf-card-chart"):
         st.echarts_chart(
             {
                 "legend": {},
@@ -134,14 +167,15 @@ if not scored.empty:
                     for p in platforms
                 ],
             },
-            height=280,
+            height=300,
             alt=f"{len(scored)} offres scorées par tranche de score et plateforme, "
                 f"la plupart entre {top}",
         )
 
 # ---- Filters (synced to the URL, so a filtered view is shareable) ----------
-kicker("Vos offres")
-st.subheader("Parcourir et filtrer", icon=":material/filter_list:")
+section("Vos offres", "Parcourir et filtrer.",
+        "Les filtres sont enregistrés dans l'URL : copie-la pour retrouver ou partager "
+        "cette vue. Clique sur « Fiche » pour le détail d'une offre.")
 with st.container(horizontal=True, vertical_alignment="bottom"):
     search = st.text_input("Recherche", key="q", bind="query-params", type="search",
                            placeholder="Titre ou entreprise", icon=":material/search:")
@@ -167,7 +201,7 @@ if search:
                 | view["company"].fillna("").str.lower().str.contains(s, regex=False)]
 view = view.reset_index(drop=True)
 
-st.caption(f"{len(view)} offre(s) affichée(s) — clique sur « Fiche » pour le détail.")
+st.caption(f"{len(view)} offre(s) affichée(s)")
 table = view.assign(
     fiche=":material/visibility: Fiche",
     statut=view["status"].map(lambda s: [STATUS_LABELS.get(s, s)]),
@@ -196,3 +230,24 @@ st.dataframe(
 click = st.session_state.get("offer_click")
 if click is not None:
     offer_drawer(view.iloc[click["row"]].to_dict(), cfg)
+
+# ---- How it works + CTA (Kapsys dark bands) ---------------------------------
+process_band(
+    "Process", "Comment ça marche.",
+    "Une méthode claire en 3 étapes, du scraping à la candidature.",
+    [
+        ("search", "Scraper", "LinkedIn, Indeed, WTTJ et les career boards des grands groupes, "
+                              "en arrière-plan."),
+        ("sparkles", "Scorer", "L'IA note chaque offre sur 100 selon tes critères et écarte "
+                               "les faux positifs."),
+        ("send", "Candidater", "Un CV LaTeX d'une page et une lettre sur mesure, prêts à "
+                               "envoyer."),
+    ],
+)
+with st.container(key="jf-cta", horizontal_alignment="center"):
+    cta_copy("Prêt ?", "Décroche ton stage en Asie.",
+             "Lance une collecte maintenant : les nouvelles offres arrivent scorées et "
+             "classées dans ce tableau.")
+    if st.button("Lancer un scraping", type="primary", key="jf-btn-cta",
+                 icon=":material/arrow_forward:", icon_position="right"):
+        st.switch_page("app_pages/scrape.py")

@@ -8,7 +8,14 @@ from __future__ import annotations
 
 import streamlit as st
 
-from jobfather.ui_common import get_scrape_manager, get_store, kicker, load_config, page_header
+from jobfather.ui_common import (
+    feature_cards,
+    get_scrape_manager,
+    get_store,
+    load_config,
+    page_header,
+    section,
+)
 
 cfg = load_config()
 store = get_store(cfg.tracking.sqlite.db_path)
@@ -17,34 +24,30 @@ src = cfg.sources
 
 page_header(
     "Collecte",
-    "Scraper de nouvelles offres",
+    'Scraper de <span class="gold">nouvelles offres.</span>',
     f"Mots-clés : {', '.join(cfg.search.keywords) or '—'} · domaines : "
-    f"{', '.join(cfg.search.target_domains) or '—'}",
+    f"{', '.join(cfg.search.target_domains) or '—'}. Le scraping tourne en arrière-plan : "
+    "tu peux changer de page.",
 )
 
 # ---- Source cards (Kapsys "features" grid) ---------------------------------
-kicker("Sources activées")
 n_countries = len(cfg.location.countries) or 1
 n_boards = len(src.company_boards.companies) if src.company_boards.enabled else 0
-cards = [
-    (":material/public:", "LinkedIn & Indeed",
+off = "Désactivé dans config.yaml."
+feature_cards([
+    ("globe", "LinkedIn & Indeed",
      f"Recherche par mot-clé dans {n_countries} pays via python-jobspy." if src.jobspy.enabled
-     else "Désactivé dans config.yaml."),
-    (":material/apartment:", "Career boards",
+     else off, src.jobspy.enabled),
+    ("building", "Career boards",
      f"Toutes les offres de {n_boards} grands groupes (Greenhouse, Lever, SmartRecruiters, "
-     "Ashby, Workable), filtrées par pays et par métier." if n_boards
-     else "Désactivé dans config.yaml."),
-    (":material/forest:", "Welcome to the Jungle",
-     "Scraper Playwright dédié." if src.wttj.enabled else "Désactivé dans config.yaml."),
-]
-cols = st.columns(len(cards))
-for col, (icon, title, text) in zip(cols, cards):
-    with col.container(border=True, height="stretch"):
-        st.markdown(f"### :primary[{icon}] {title}")
-        st.caption(text)
+     "Ashby, Workable), filtrées par pays et par métier." if n_boards else off, bool(n_boards)),
+    ("trees", "Welcome to the Jungle",
+     "Scraper Playwright dédié aux offres francophones." if src.wttj.enabled else off,
+     src.wttj.enabled),
+])
 
 # ---- Scrape form -----------------------------------------------------------
-kicker("Lancer")
+section("Lancer", "Nouvelle collecte.", left=True)
 busy = manager.current is not None and manager.current.running
 with st.form("scrape"):
     c1, c2 = st.columns(2)
@@ -57,7 +60,7 @@ with st.form("scrape"):
     extra_url = st.text_input("URL carrière directe (optionnel)",
                               placeholder="https://job-boards.greenhouse.io/...")
     launch = st.form_submit_button("Lancer le scraping", type="primary", disabled=busy,
-                                   icon=":material/travel_explore:")
+                                   icon=":material/travel_explore:", key="jf-btn-scrape")
 
 if launch and not busy:
     manager.start(cfg, store, use_llm=use_llm, fresh=fresh, delay=delay,
