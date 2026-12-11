@@ -19,7 +19,9 @@ It is 100% generic: a single `config.yaml` drives every rule (keywords, domains,
 | **Collect** | LinkedIn + Indeed (`python-jobspy`, one sweep per country), Welcome to the Jungle (Playwright), and the **career boards of ~50 big companies** read exhaustively through their public ATS APIs (Greenhouse, Lever, SmartRecruiters, Ashby, Workable). |
 | **Score cheaply** | A batched **title triage** drops clear mismatches (one LLM call per 20 offers), then the survivors are **scored 5 per call**; the same role found on two sources is scored once. Real run: **30 LLM calls for 328 offers**, so an exhaustive scrape fits in a free tier. |
 | **Keep offers fresh** | Missing descriptions are fetched (ATS APIs, Indeed by job key, LinkedIn's public page) and closed postings are marked *expired* and hidden. |
-| **Tailor** | One-page CV adapted from `master_cv.tex` with facts from `profile_<lang>.yaml` only (anti-hallucination), compiled with tectonic; cover letter in the offer's language, editable in the UI. |
+| **Search anywhere** | Countries, whole **regions** (East / Southeast Asia, Western Europe, …) and **exclusions** (countries, cities): multi-country postings are kept only when they name a place you search ("Mumbai, Hong Kong or London" stays, "APAC, Bangalore" goes when India is excluded). |
+| **Build your profile** | Import **several CVs** (PDF, Word, LaTeX, text): only what your profile lacks is proposed, you tick what to keep, and it can be translated into your other-language profile. Add experiences / projects / skills by hand, or edit the YAML (validated, backed up). |
+| **Tailor** | One-page CV adapted from `master_cv.tex` with facts from `profile_<lang>.yaml` only (anti-hallucination), compiled with tectonic, **keeping your template's bold and italics** (pdfLaTeX font packages are mapped to their OpenType twins under XeTeX); cover letter in the offer's language, editable in the UI. |
 | **Apply** | Greenhouse / Lever / Ashby forms are **pre-filled without any LLM** (identity, contact, CV upload, cover letter) in your own Chrome; you review and submit. Other sites fall back to a `browser-use` agent. |
 | **Follow up** | Pipeline board (prepared → sent → interview → offer), follow-up reminders after N days with an AI-drafted message, and **interview preparation** (likely questions with answer plans from your real experience). |
 | **Watch** | `jobfather watch` on a daily timer + push **alerts** (ntfy.sh, Discord, Telegram) for new top offers and due follow-ups. |
@@ -35,7 +37,9 @@ uv run jobfather ui          # http://localhost:8501
 | ![Scraper](docs/screenshots/scrape.png) | ![Candidatures](docs/screenshots/applications.png) |
 | **Scraper** — runs in the background (switch pages freely), live progress, Stop button, add a company's career board in one click. | **Candidatures** — reminders, pipeline board / editable table, interview prep. |
 | ![Offres table](docs/screenshots/offers-table.png) | ![Paramètres](docs/screenshots/settings.png) |
-| **Offres** — score chart, filters synced to the URL, side drawer per offer (description, score reasons, prepare CV + letter, pre-fill the form). | **Paramètres** — edit `config.yaml` from the UI (comments kept, validated before saving). |
+| **Offres** — filters synced to the URL (rejected / expired hidden by default), CSV export, side drawer per offer (description, score reasons, prepare CV + letter, pre-fill the form). | **Paramètres** — search, zones (regions, exclusions), sources, boards, scoring and alerts; edits `config.yaml` with comments kept, validated before saving. |
+| ![Analyse](docs/screenshots/analytics.png) | ![Profil](docs/screenshots/profile.png) |
+| **Analyse** — score distribution per source and 30-day activity; the Scraper page keeps the history of every collection (UI and daily `watch`). | **Profil** — import several CVs, review the proposed additions, add entries by hand, edit the YAML. |
 
 Light and dark themes (⋮ menu → Settings → Theme). The look follows a gold/warm design system (Plus Jakarta Sans).
 
@@ -115,15 +119,16 @@ Each application then appends a row (date, company, position, platform, URL, AI 
 
 ## Privacy
 
-`config.yaml`, `profile_*.yaml`, `master_cv.tex`, `.env`, `*credentials*.json`, `data/` and `output/` are **gitignored**; only the `*.example.*` templates are versioned. The CV and cover letter may only use facts from your profile files.
+`config.yaml`, `profile_*.yaml`, `master_cv.tex`, `.env`, `*credentials*.json`, `data/` (database, profile backups) and `output/` are **gitignored**; only the `*.example.*` templates are versioned. The CV and cover letter may only use facts from your profile files, and the profile is only ever added to: every write from the UI is preceded by a timestamped backup in `data/backups/`.
 
 ## Development
 
 ```bash
 uv sync --extra dev
-uv run pytest -q                 # 39 tests: pipeline (fake LLM), store, alerts, boards,
-                                 # refresh parsing, background runner, form filler on
-                                 # local copies of the Greenhouse / Lever / Ashby forms
+uv run pytest -q                 # 56 tests: pipeline (fake LLM), store, alerts, boards,
+                                 # geography, profile import, CV bold/fonts, refresh parsing,
+                                 # background runner, form filler on local copies of the
+                                 # Greenhouse / Lever / Ashby forms
 uv run ruff check src tests
 uvx ty@1.4.0 check src/jobfather --python .venv
 ```

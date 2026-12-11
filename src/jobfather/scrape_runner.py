@@ -8,6 +8,7 @@ here, on its own thread, and only polls it — leaving the page no longer matter
 from __future__ import annotations
 
 import threading
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -115,3 +116,12 @@ class ScrapeManager:
             run.phase = "Erreur"
         finally:
             run.finished_at = datetime.now()
+            # History is a convenience: never let it mask the run's own outcome.
+            with suppress(Exception):
+                store.record_scrape_run(
+                    started_at=f"{run.started_at:%Y-%m-%d %H:%M:%S}",
+                    finished_at=f"{run.finished_at:%Y-%m-%d %H:%M:%S}", origin="interface",
+                    state=run.state, collected=run.collected, new=run.new, kept=run.kept,
+                    rejected=run.rejected, triaged=run.triaged, errored=run.errored,
+                    llm_calls=run.llm_calls,
+                    errors="; ".join(run.source_errors + ([run.error] if run.error else [])))

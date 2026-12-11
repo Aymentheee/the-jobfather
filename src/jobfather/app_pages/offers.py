@@ -97,7 +97,7 @@ store = get_store(cfg.tracking.sqlite.db_path)
 run = get_scrape_manager().current
 df = offers_dataframe(store)
 boards = cfg.sources.company_boards.companies if cfg.sources.company_boards.enabled else []
-countries = cfg.location.countries
+countries = cfg.location.effective_countries()
 
 # ---- Hero: copy + CTAs on the left, floating "best offers" stack on the right ----
 left, right = st.columns([1.15, 1], gap="large", vertical_alignment="center")
@@ -158,9 +158,9 @@ if df.empty:
 # ---- Score distribution ------------------------------------------------------
 scored = df.dropna(subset=["score"])
 if not scored.empty:
-    section("Analyse", "Répartition des scores.",
-            "Le score IA (0-100) mesure l'adéquation de chaque offre à tes critères, "
-            "par source.")
+    section("Analyse", "Tes offres en chiffres.",
+            "Le score IA (0-100) mesure l'adéquation de chaque offre à tes critères ; "
+            "l'activité montre ce que chaque collecte rapporte.")
     scored = scored.assign(
         tranche=pd.cut(scored["score"], bins=_SCORE_BINS, right=False, labels=_SCORE_LABELS)
     )
@@ -171,7 +171,20 @@ if not scored.empty:
     wide.columns = [str(c) for c in wide.columns]
     wide["tranche"] = wide["tranche"].astype(str)
     platforms = [c for c in wide.columns if c != "tranche"]
-    with st.container(border=True, key="jf-card-chart"):
+
+    # Activity: offers collected vs kept per day over the last 30 days.
+    since = pd.Timestamp.now("UTC").normalize() - pd.Timedelta(days=29)
+    days = pd.DataFrame({"jour": pd.date_range(since, periods=30, freq="D").strftime("%Y-%m-%d")})
+    seen_day = pd.to_datetime(df["first_seen"], errors="coerce", utc=True).dt.strftime("%Y-%m-%d")
+    kept_mask = ~df["status"].isin(["rejected", "expired", "new"])
+    daily = days.merge(seen_day.value_counts().rename("Collectées"), left_on="jour",
+                       right_index=True, how="left")
+    daily = daily.merge(seen_day[kept_mask].value_counts().rename("Retenues"),
+                        left_on="jour", right_index=True, how="left").fillna(0)
+
+    chart_left, chart_right = st.columns(2, gap="medium")
+    with chart_left.container(border=True, key="jf-card-chart", height="stretch"):
+        st.markdown("**Par tranche de score**")
         st.echarts_chart(
             {
                 "legend": {},
@@ -187,6 +200,25 @@ if not scored.empty:
             height=300,
             alt=f"{len(scored)} offres scorées par tranche de score et plateforme, "
                 f"la plupart entre {top}",
+        )
+    with chart_right.container(border=True, key="jf-card-activity", height="stretch"):
+        st.markdown("**Activité sur 30 jours**")
+        st.echarts_chart(
+            {
+                "legend": {},
+                "tooltip": {"trigger": "axis"},
+                "dataset": {"source": daily},
+                "xAxis": {"type": "category"},
+                "yAxis": {"minInterval": 1},
+                "series": [
+                    {"type": "bar", "name": "Collectées", "encode": {"x": "jour", "y": "Collectées"}},
+                    {"type": "line", "name": "Retenues", "smooth": True, "showSymbol": False,
+                     "encode": {"x": "jour", "y": "Retenues"}},
+                ],
+            },
+            height=300,
+            alt=f"{int(daily['Collectées'].sum())} offres collectées et "
+                f"{int(daily['Retenues'].sum())} retenues sur les 30 derniers jours",
         )
 
 # ---- Filters (synced to the URL, so a filtered view is shareable) ----------
@@ -205,10 +237,15 @@ with st.container(horizontal=True, vertical_alignment="bottom"):
     statuses = st.pills("Statut", [s for s in STATUS_LABELS if s in present],
                         selection_mode="multi", format_func=lambda s: STATUS_LABELS.get(s, s),
                         key="statut", bind="query-params")
+    show_rejected = st.toggle("Afficher les offres rejetées", key="rejetees",
+                              bind="query-params")
     show_expired = st.toggle("Afficher les offres expirées", key="expirees",
                              bind="query-params")
 
-view = df if show_expired or "expired" in (statuses or []) else df[df["status"] != "expired"]
+# Rejected (most of what is collected) and expired offers are hidden unless asked for.
+hidden = {s for s, shown in (("rejected", show_rejected), ("expired", show_expired))
+          if not shown and s not in (statuses or [])}
+view = df[~df["status"].isin(hidden)]
 if min_score:
     view = view[view["score"].fillna(-1) >= min_score]
 if platforms_sel:
@@ -221,7 +258,15 @@ if search:
                 | view["company"].fillna("").str.lower().str.contains(s, regex=False)]
 view = view.reset_index(drop=True)
 
-st.caption(f"{len(view)} offre(s) affichée(s)")
+with st.container(horizontal=True, vertical_alignment="center"):
+    st.caption(f"{len(view)} offre(s) affichée(s)"
+               + (f" · {int(df['status'].isin(hidden).sum())} masquée(s)" if hidden else ""))
+    st.download_button(
+        "Exporter en CSV", on_click="ignore", icon=":material/download:",
+        data=view[["score", "title", "company", "location", "platform", "status", "language",
+                   "url", "first_seen", "reasons"]].to_csv(index=False),
+        file_name=f"offres_{pd.Timestamp.now():%Y-%m-%d}.csv", mime="text/csv",
+    )
 table = view.assign(
     fiche=":material/visibility: Fiche",
     statut=view["status"].map(lambda s: [STATUS_LABELS.get(s, s)]),

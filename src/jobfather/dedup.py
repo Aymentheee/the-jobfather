@@ -45,6 +45,21 @@ CREATE TABLE IF NOT EXISTS applications (
     follow_up_at TEXT,
     updated_at  TEXT
 );
+CREATE TABLE IF NOT EXISTS scrape_runs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at  TEXT,
+    finished_at TEXT,
+    origin      TEXT,
+    state       TEXT,
+    collected   INTEGER,
+    new         INTEGER,
+    kept        INTEGER,
+    rejected    INTEGER,
+    triaged     INTEGER,
+    errored     INTEGER,
+    llm_calls   INTEGER,
+    errors      TEXT
+);
 CREATE INDEX IF NOT EXISTS idx_seen_status ON seen_jobs(status);
 CREATE INDEX IF NOT EXISTS idx_app_company ON applications(company);
 """
@@ -132,6 +147,22 @@ class JobStore:
                 "ORDER BY (score IS NULL), score DESC, last_seen DESC LIMIT ?",
                 (limit,),
             ).fetchall()
+            return [dict(r) for r in rows]
+
+    _RUN_FIELDS = ("started_at", "finished_at", "origin", "state", "collected", "new", "kept",
+                   "rejected", "triaged", "errored", "llm_calls", "errors")
+
+    def record_scrape_run(self, **fields) -> None:
+        """Log one collection run (UI background scraper or `jobfather watch`)."""
+        values = [fields.get(k) for k in self._RUN_FIELDS]
+        with self._conn() as conn:
+            conn.execute(f"INSERT INTO scrape_runs ({', '.join(self._RUN_FIELDS)}) "
+                         f"VALUES ({', '.join('?' * len(self._RUN_FIELDS))})", values)
+
+    def list_scrape_runs(self, limit: int = 20) -> list[dict]:
+        with self._conn() as conn:
+            rows = conn.execute("SELECT * FROM scrape_runs ORDER BY id DESC LIMIT ?",
+                                (limit,)).fetchall()
             return [dict(r) for r in rows]
 
     def scored_index(self) -> dict[str, tuple[int, str, str | None]]:

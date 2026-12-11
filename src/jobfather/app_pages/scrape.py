@@ -32,7 +32,7 @@ page_header(
 )
 
 # ---- Source cards (Kapsys "features" grid) ---------------------------------
-n_countries = len(cfg.location.countries) or 1
+n_countries = len(cfg.location.effective_countries()) or 1
 n_boards = len(src.company_boards.companies) if src.company_boards.enabled else 0
 off = "Désactivé dans config.yaml."
 feature_cards([
@@ -147,3 +147,28 @@ def run_panel() -> None:
 
 
 run_panel()
+
+# ---- History (UI runs and daily `jobfather watch`) --------------------------------
+history = store.list_scrape_runs(limit=20)
+if history:
+    section("Historique", "Dernières collectes.", left=True)
+    st.dataframe(
+        history,
+        hide_index=True,
+        column_order=["finished_at", "origin", "state", "collected", "new", "kept",
+                      "rejected", "triaged", "llm_calls", "errored", "errors"],
+        column_config={
+            "finished_at": st.column_config.TextColumn("Terminée"),
+            "origin": st.column_config.TextColumn("Origine"),
+            "state": st.column_config.TextColumn("État"),
+            "collected": st.column_config.NumberColumn("Collectées"),
+            "new": st.column_config.NumberColumn("Nouvelles"),
+            "kept": st.column_config.NumberColumn("Retenues"),
+            "rejected": st.column_config.NumberColumn("Rejetées"),
+            "triaged": st.column_config.NumberColumn("Dont tri rapide"),
+            "llm_calls": st.column_config.NumberColumn("Appels IA"),
+            "errored": st.column_config.NumberColumn("Non scorées"),
+            "errors": st.column_config.TextColumn("Sources en échec"),
+        },
+        alt="Historique des 20 dernières collectes avec leurs résultats",
+    )

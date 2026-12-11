@@ -407,10 +407,22 @@ def watch(
     refresh active offers → remind due follow-ups."""
     from datetime import datetime
 
+    from .pipeline import dedup_new
+
     cfg = _load_config(config)
     store = JobStore(cfg.tracking.sqlite.db_path)
-    console.rule(f"The Jobfather watch — {datetime.now():%Y-%m-%d %H:%M}")
-    _score(cfg, store, _new_jobs(cfg, store, [], fresh=False), delay)
+    started = datetime.now()
+    console.rule(f"The Jobfather watch — {started:%Y-%m-%d %H:%M}")
+    jobs = _collect(cfg, [])
+    new_jobs = dedup_new(jobs, store)
+    console.print(f"[bold]{len(jobs)}[/bold] collected, [bold]{len(new_jobs)}[/bold] new.")
+    result = _score(cfg, store, new_jobs, delay)
+    store.record_scrape_run(
+        started_at=f"{started:%Y-%m-%d %H:%M:%S}",
+        finished_at=f"{datetime.now():%Y-%m-%d %H:%M:%S}", origin="watch", state="done",
+        collected=len(jobs), new=len(new_jobs), kept=len(result["kept"]),
+        rejected=result["rejected"], triaged=result["triaged"], errored=result["errored"],
+        llm_calls=result["llm_calls"])
     if not no_refresh:
         refresh(config=config, all_offers=False, limit=0)
     due = store.due_followups()

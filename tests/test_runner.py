@@ -27,6 +27,13 @@ def test_run_completes_without_llm(monkeypatch, cfg, store):
     assert run.state == "done" and (run.collected, run.new) == (2, 2)
     assert run.source_errors == ["wttj: down"]
     assert all(store.is_seen(j.dedup_hash()) for j in jobs)
+    for _ in range(50):                      # history is written right after the run ends
+        if store.list_scrape_runs():
+            break
+        time.sleep(0.02)
+    history = store.list_scrape_runs()
+    assert history[0]["origin"] == "interface" and history[0]["collected"] == 2
+    assert history[0]["errors"] == "wttj: down"
 
 
 def test_only_one_run_at_a_time_and_stop(monkeypatch, cfg, store):
