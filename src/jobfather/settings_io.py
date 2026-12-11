@@ -34,6 +34,10 @@ def set_path(data: CommentedMap, keys: list[str], value: Any) -> None:
         if k not in node or not isinstance(node[k], dict):
             node[k] = CommentedMap()
         node = node[k]
+    # An unchanged value is left as loaded: replacing it, even by an equal one, drops
+    # its quotes and the comments attached to it (e.g. the block after a list).
+    if keys[-1] in node and node[keys[-1]] == value:
+        return
     node[keys[-1]] = value
 
 
@@ -45,6 +49,65 @@ def flow_boards(rows: list[dict]) -> CommentedSeq:
         item.fa.set_flow_style()
         seq.append(item)
     return seq
+
+
+def set_boards(data: CommentedMap, rows: list[dict]) -> bool:
+    """Make sources.company_boards.companies hold ``rows`` without losing the comment
+    blocks inside the list: edited rows change in place, rows added at the end are
+    appended; only a deletion or a reorder rebuilds the list. Returns False, touching
+    nothing, when ``rows`` already match the file."""
+    fields = ("name", "ats", "token")
+    wanted = [{k: str(r[k]) for k in fields} for r in rows]
+    boards = data.get("sources", {}).get("company_boards", {})
+    seq = boards.get("companies") if isinstance(boards, dict) else None
+    items = list(seq) if isinstance(seq, CommentedSeq) else []
+    current = [{k: str(item.get(k)) for k in fields} for item in items]
+    if current == wanted:
+        return False
+    if isinstance(seq, CommentedSeq) and len(wanted) >= len(items):
+        for item, want in zip(items, wanted, strict=False):
+            for k in fields:
+                if str(item.get(k)) != want[k]:
+                    item[k] = want[k]
+        seq.extend(flow_boards(wanted[len(items):]))
+    else:
+        set_path(data, ["sources", "company_boards", "companies"], flow_boards(wanted))
+    return True
+
+
+_BACKGROUND_FIELDS = ("name", "role", "summary", "keywords", "bonus")
+
+
+def set_background(data: CommentedMap, rows: list[dict]) -> bool:
+    """Make ``background`` hold ``rows``, editing it in place: a project kept (same name)
+    keeps its comments and layout, and only changed fields are rewritten. Returns
+    False, touching nothing, when ``rows`` already match the file."""
+    old = data.get("background")
+    items = list(old) if isinstance(old, list) else []
+    current = [{k: item.get(k) for k in _BACKGROUND_FIELDS} for item in items
+               if isinstance(item, dict)]
+    wanted = [{k: r.get(k) for k in _BACKGROUND_FIELDS} for r in rows]
+    if [{k: v for k, v in c.items() if v not in (None, "", [])} for c in current] == [
+            {k: v for k, v in w.items() if v not in (None, "", [])} for w in wanted]:
+        return False
+    by_name = {str(item.get("name")): item for item in items if isinstance(item, dict)}
+    seq = old if isinstance(old, CommentedSeq) else CommentedSeq()
+    new_items = []
+    for r in wanted:
+        item = by_name.get(str(r["name"])) or CommentedMap()
+        for k in _BACKGROUND_FIELDS:
+            value = r.get(k)
+            if value in (None, "", []):
+                item.pop(k, None)
+            elif k == "keywords" and isinstance(item.get(k), CommentedSeq):
+                if list(item[k]) != list(value):
+                    item[k][:] = list(value)       # keeps the one-line [a, b] style
+            elif item.get(k) != value:
+                item[k] = value
+        new_items.append(item)
+    seq[:] = new_items
+    data["background"] = seq
+    return True
 
 
 def save(path: str | Path, data: CommentedMap) -> Config:

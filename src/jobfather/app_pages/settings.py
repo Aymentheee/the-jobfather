@@ -10,7 +10,7 @@ import streamlit as st
 from jobfather.boards import ATS
 from jobfather.geo import COUNTRIES, REGIONS
 from jobfather.notify import channels, send
-from jobfather.settings_io import flow_boards, load_raw, save, set_path
+from jobfather.settings_io import load_raw, save, set_background, set_boards, set_path
 from jobfather.ui_common import CONFIG_PATH, load_config, page_header, section
 
 CONTRACTS = ["internship", "apprenticeship", "cdi", "cdd", "freelance"]
@@ -23,8 +23,9 @@ page_header("Réglages", 'Paramètres de <span class="gold">recherche.</span>',
             "conservés et la configuration est validée avant d'être enregistrée.")
 
 with st.form("settings"):
-    t_search, t_zones, t_sources, t_scoring, t_alerts = st.tabs(
-        ["Recherche", "Zones", "Sources", "Scoring", "Alertes & candidature"])
+    t_search, t_zones, t_sources, t_scoring, t_projects, t_alerts = st.tabs(
+        ["Recherche", "Zones", "Sources", "Scoring", "Projets valorisés",
+         "Alertes & candidature"])
     with t_search:
         keywords = st.multiselect("Mots-clés de recherche", s.keywords, default=s.keywords,
                                   accept_new_options=True, placeholder="Ajoute un mot-clé")
@@ -85,6 +86,28 @@ with st.form("settings"):
                                default=flt.blacklist_keywords, accept_new_options=True)
         bl_co = st.multiselect("Entreprises exclues", flt.blacklist_companies,
                                default=flt.blacklist_companies, accept_new_options=True)
+    with t_projects:
+        st.caption("Une offre retenue par l'IA qui contient l'un des mots-clés d'un projet "
+                   "(entreprise, titre ou description ; mot entier, pluriel accepté) gagne son "
+                   "bonus, affiché dans la raison du score. Un plus, jamais une exigence. "
+                   "Les faits écrits sur tes CV restent dans ton Profil.")
+        all_keywords = sorted({k for b in cfg.background for k in b.keywords}, key=str.lower)
+        projects = st.data_editor(
+            pd.DataFrame([b.model_dump() for b in cfg.background],
+                         columns=["name", "role", "keywords", "bonus", "summary"]),
+            num_rows="dynamic", hide_index=True, key="background_editor",
+            column_config={
+                "name": st.column_config.TextColumn("Projet", required=True),
+                "role": st.column_config.TextColumn("Ton rôle"),
+                "keywords": st.column_config.MultiselectColumn(
+                    "Mots-clés", options=all_keywords, accept_new_options=True, width="large",
+                    help="Tape un mot puis Entrée pour l'ajouter."),
+                "bonus": st.column_config.NumberColumn("Bonus", min_value=0, max_value=50,
+                                                       step=1, default=10, format="+%d"),
+                "summary": st.column_config.TextColumn("Résumé (pour toi)", width="large"),
+            },
+            alt="Projets qui donnent un bonus aux offres, modifiables",
+        )
     with t_alerts:
         alerts_on = st.toggle("Alertes (nouvelles offres, relances)", n.enabled)
         c1, c2 = st.columns(2)
@@ -114,8 +137,6 @@ if saved:
         ("sources", "wttj", "enabled"): wttj_on,
         ("sources", "company_boards", "enabled"): boards_on,
         ("sources", "company_boards", "max_per_company"): int(max_per),
-        ("sources", "company_boards", "companies"): flow_boards(
-            boards.dropna(subset=["name", "ats", "token"]).to_dict("records")),
         ("filters", "min_score"): int(min_score), ("filters", "triage"): triage,
         ("filters", "triage_batch"): int(triage_batch),
         ("filters", "score_batch"): int(score_batch),
@@ -126,6 +147,15 @@ if saved:
     }
     for keys, value in updates.items():
         set_path(data, list(keys), value)
+    # Lists edited as tables: rewritten only where changed, so their comments survive.
+    set_boards(data, boards.dropna(subset=["name", "ats", "token"]).to_dict("records"))
+    set_background(data, [
+        {"name": str(r["name"]).strip(), "role": r.get("role") or "",
+         "keywords": [str(k).strip() for k in (r.get("keywords") or []) if str(k).strip()],
+         "bonus": 10 if pd.isna(r.get("bonus")) else int(r["bonus"]),
+         "summary": r.get("summary") or ""}
+        for r in projects.astype(object).where(projects.notna(), None).to_dict("records")
+        if r.get("name") and str(r["name"]).strip()])
     try:
         save(CONFIG_PATH, data)
         st.success("Configuration enregistrée — elle s'applique au prochain scraping.",
