@@ -18,8 +18,10 @@ ENV PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
     PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 
+# libatomic1: needed by the Node.js runtime bundled with Playwright (before it can
+# install the browser's own dependencies with --with-deps).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl fontconfig \
+    && apt-get install -y --no-install-recommends ca-certificates curl fontconfig libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /usr/local/bin/uv
