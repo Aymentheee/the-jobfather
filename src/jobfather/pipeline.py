@@ -175,7 +175,7 @@ def score_and_store(
             chunk = leaders[i:i + size]
             llm_call()
             verdicts = scorer.triage(chunk)
-            for job, ok in zip(chunk, verdicts or [None] * len(chunk)):
+            for job, ok in zip(chunk, verdicts or [None] * len(chunk), strict=True):
                 group = groups[job.offer_key()]
                 if ok is None:
                     stats["errored"] += len(group)
@@ -196,7 +196,7 @@ def score_and_store(
             break
         chunk = survivors[i:i + size]
         llm_call()
-        for job, res in zip(chunk, scorer.score_batch(chunk)):
+        for job, res in zip(chunk, scorer.score_batch(chunk), strict=True):
             group = groups[job.offer_key()]
             if res.error:
                 stats["errored"] += len(group)

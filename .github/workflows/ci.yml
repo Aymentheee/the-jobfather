@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      - name: Lint
+        run: uv run ruff check src tests
+
+      - name: Type check
+        run: uvx ty@1.4.0 check src/jobfather --python .venv
+
+      - name: Install Chromium (form-filler tests)
+        run: uv run playwright install --with-deps chromium
+
+      - name: Tests
+        run: uv run pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t jobfather .
+
+      - name: CLI and LaTeX engine run
+        run: |
+          docker run --rm jobfather jobfather --help
+          docker run --rm jobfather tectonic --version
+
+      - name: Web UI answers
+        run: |
+          cp config.example.yaml config.yaml
+          docker run -d --name jf -p 8501:8501 -v "$PWD":/data jobfather
+          for i in $(seq 1 30); do curl -sf localhost:8501/_stcore/health && break; sleep 2; done
+          curl -sf localhost:8501/_stcore/health
+          docker logs jf

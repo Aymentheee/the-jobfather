@@ -2,142 +2,132 @@
 
 > *"I'll make them an offer they can't refuse."* 🎬
 
-Open-source toolkit to **automate the job/internship search, tailor a LaTeX CV per offer, and fill application forms** — human-in-the-loop by default.
+[![CI](https://github.com/Aymentheee/the-jobfather/actions/workflows/ci.yml/badge.svg)](https://github.com/Aymentheee/the-jobfather/actions/workflows/ci.yml)
 
-It is 100% generic: a single `config.yaml` drives every rule (keywords, duration, country, contract type, exclusions, language, browser profile, auto-submit), so the same codebase handles very different searches (e.g. a 5–9 week Data/Cybersecurity internship in Asia, or a Psychology internship in France) with **no code change**.
+Open-source toolkit to **automate the job/internship search, tailor a LaTeX CV per offer, fill application forms and follow up** — human-in-the-loop by default.
 
-> **Status:** V1 — human-in-the-loop. The agent fills everything and pauses before the final *Submit*; you confirm in the terminal.
+It is 100% generic: a single `config.yaml` drives every rule (keywords, domains, duration, countries, contract type, exclusions, language, browser, alerts), so the same codebase handles very different searches (e.g. a 5–9 week Data/Cybersecurity internship in Asia, or a Psychology internship in France) with **no code change**.
+
+![Offres page](docs/screenshots/offers.png)
 
 ---
 
-## How it works
+## What it does
 
+| | |
+|---|---|
+| **Collect** | LinkedIn + Indeed (`python-jobspy`, one sweep per country), Welcome to the Jungle (Playwright), and the **career boards of ~50 big companies** read exhaustively through their public ATS APIs (Greenhouse, Lever, SmartRecruiters, Ashby, Workable). |
+| **Score cheaply** | A batched **title triage** drops clear mismatches (one LLM call per 20 offers), then the survivors are **scored 5 per call**; the same role found on two sources is scored once. Real run: **30 LLM calls for 328 offers**, so an exhaustive scrape fits in a free tier. |
+| **Keep offers fresh** | Missing descriptions are fetched (ATS APIs, Indeed by job key, LinkedIn's public page) and closed postings are marked *expired* and hidden. |
+| **Tailor** | One-page CV adapted from `master_cv.tex` with facts from `profile_<lang>.yaml` only (anti-hallucination), compiled with tectonic; cover letter in the offer's language, editable in the UI. |
+| **Apply** | Greenhouse / Lever / Ashby forms are **pre-filled without any LLM** (identity, contact, CV upload, cover letter) in your own Chrome; you review and submit. Other sites fall back to a `browser-use` agent. |
+| **Follow up** | Pipeline board (prepared → sent → interview → offer), follow-up reminders after N days with an AI-drafted message, and **interview preparation** (likely questions with answer plans from your real experience). |
+| **Watch** | `jobfather watch` on a daily timer + push **alerts** (ntfy.sh, Discord, Telegram) for new top offers and due follow-ups. |
+
+## Web UI
+
+```bash
+uv run jobfather ui          # http://localhost:8501
 ```
- config.yaml ──┐
-               ├─▶ 1. Collect & filter   python-jobspy (LinkedIn/Indeed) + Playwright (WTTJ) + manual career URLs
-               │                         └─ dedup (SQLite) ─ detect language ─ LLM score 0–100 ─ drop false positives
- profile_fr /  ├─▶ 2. Tailor CV          LLM picks relevant projects/skills from profile_<lang>.yaml,
- profile_en ───┤                         adapts master_cv.tex, compiles with tectonic, enforces 1 page
- master_cv.tex ┤
-               ├─▶ 3. Cover letter        short message / letter generated in the offer's language
-               ├─▶ 4. Fill form           browser-use drives your logged-in browser, uploads the PDF,
-               │                          then PAUSES before Submit  ([Enter]=send, s=skip)
-               └─▶ 5. Track               one row per application in Google Sheets (gspread)
+
+| | |
+|---|---|
+| ![Scraper](docs/screenshots/scrape.png) | ![Candidatures](docs/screenshots/applications.png) |
+| **Scraper** — runs in the background (switch pages freely), live progress, Stop button, add a company's career board in one click. | **Candidatures** — reminders, pipeline board / editable table, interview prep. |
+| ![Offres table](docs/screenshots/offers-table.png) | ![Paramètres](docs/screenshots/settings.png) |
+| **Offres** — score chart, filters synced to the URL, side drawer per offer (description, score reasons, prepare CV + letter, pre-fill the form). | **Paramètres** — edit `config.yaml` from the UI (comments kept, validated before saving). |
+
+Light and dark themes (⋮ menu → Settings → Theme). The look follows a gold/warm design system (Plus Jakarta Sans).
+
+## Command line
+
+```bash
+uv run jobfather scrape [--delay 4]        # collect, dedup, triage + score (0-100)
+uv run jobfather refresh [--all]           # fetch missing descriptions, mark closed offers expired
+uv run jobfather prepare [--url URL]       # CV + cover letter per kept offer (no browser)
+uv run jobfather cv --url URL              # tailor the CV to one offer → output/*.pdf
+uv run jobfather apply --url URL           # CV + letter, fill the form, confirm before submitting
+uv run jobfather run                       # scrape → score → apply, offer by offer
+uv run jobfather watch                     # unattended: scrape + score + alerts + refresh + reminders
+uv run jobfather schedule --at 08:00 [--install]   # run `watch` daily (systemd user timer / cron)
+uv run jobfather boards discover "Company" [--add] # find a company's board on the 5 ATS
+uv run jobfather boards list
+uv run jobfather ui [--port 8501]
 ```
-
-## Tech stack
-
-| Concern            | Tool |
-|--------------------|------|
-| Language / env     | Python 3.11+, [`uv`](https://docs.astral.sh/uv/) |
-| Job scraping       | `python-jobspy` (LinkedIn, Indeed) + dedicated Playwright scraper (WTTJ) + **company career boards** via public ATS APIs (Greenhouse/Lever/SmartRecruiters/Ashby/Workable — every page of every target country, ~50 big groups seeded) + manual career URLs |
-| Form filling       | `browser-use` (Playwright) against an existing Firefox/Chrome profile (`user_data_dir` / CDP) |
-| LLM (cheap, agnostic) | `litellm` — switch model via `.env` (default `gemini/gemini-flash-lite-latest` or `deepseek/deepseek-chat`) |
-| CV compilation     | `tectonic` (XeTeX) — output in `output/` |
-| Tracking           | Google Sheets (`gspread`) + local SQLite dedup cache |
-
-## Requirements
-
-- Python 3.11+ and [`uv`](https://docs.astral.sh/uv/)
-- [`tectonic`](https://tectonic-typesetting.github.io/) on your `PATH`
-- A logged-in Firefox or Chrome profile (to keep sessions and limit CAPTCHAs)
-- An LLM API key (Gemini / DeepSeek / OpenRouter / OpenAI)
-- (Optional) A Google service-account JSON for Sheets tracking
 
 ## Setup
 
+Requirements: Python 3.11+, [`uv`](https://docs.astral.sh/uv/), [`tectonic`](https://tectonic-typesetting.github.io/) on your `PATH`, an LLM API key (Gemini free tier works; DeepSeek / OpenRouter / OpenAI too).
+
 ```bash
-# 1. Install dependencies into a local venv
-uv sync
-
-# 2. Install the Playwright browser(s)
-uv run playwright install
-
-# 3. Create your private config from the examples
+uv sync                                   # dependencies
+uv run playwright install chromium        # browser for WTTJ / form filling tests
 cp config.example.yaml   config.yaml
 cp profile.example.yaml  profile_fr.yaml
-cp profile.example.yaml  profile_en.yaml   # then translate it to English
-cp .env.example          .env
-
-# 4. Add your LaTeX CV template as master_cv.tex (XeTeX/tectonic compatible)
+cp profile.example.yaml  profile_en.yaml  # then translate it to English
+cp .env.example          .env             # LLM key, optional alert channels
+# add your LaTeX CV as master_cv.tex (XeTeX/tectonic compatible)
 ```
 
-Then edit `config.yaml`, `profile_fr.yaml`, `profile_en.yaml` and `.env`.
+> **LaTeX note:** the template must be XeTeX/Tectonic compatible. Do **not** use pdfLaTeX-only commands such as `\input{glyphtounicode}` or `\pdfgentounicode=1`.
 
-> **LaTeX note:** the template must be XeTeX/Tectonic compatible. Do **not** use pdfLaTeX-only commands such as `\input{glyphtounicode}` or `\pdfgentounicode=1` — tectonic will fail to compile them.
-
-### Google Sheets tracking (optional)
-
-1. In Google Cloud, create a **service account** and download its JSON key.
-2. Save it as `google_credentials.json` at the repo root (gitignored).
-3. Create a Google Sheet, name it to match `tracking.google_sheets.spreadsheet_name`,
-   and **share it (Editor)** with the service account's `client_email`.
-
-Each application then appends a row: Date, Company, Position, Platform, URL, AI score,
-CV PDF path, Status. Without credentials the step is skipped silently (SQLite still logs).
-
-## Privacy
-
-`config.yaml`, `profile_fr.yaml`, `profile_en.yaml`, `master_cv.tex`, `.env` and any `*credentials*.json` are **gitignored**. Only the `*.example.*` templates are versioned. Nothing personal is committed.
-
-## Usage (planned CLI)
+### Docker
 
 ```bash
-uv run jobfather ui                  # local web UI: scrape & browse offers (Streamlit)
-uv run jobfather scrape              # collect, dedup & score offers (0-100)
-uv run jobfather cv --url <URL>      # tailor master_cv.tex to one offer → output/*.pdf
-uv run jobfather prepare             # FREE: scrape → score → CV + cover letter per offer (no browser)
-uv run jobfather prepare --url <URL> # FREE: CV + cover letter for one offer, to submit yourself
-uv run jobfather apply --url <URL>   # tailor CV + cover message, fill the form, pause before Submit
-uv run jobfather run                 # full pipeline: scrape → score → CV → apply → track
+docker build -t jobfather .
+docker run --rm -p 8501:8501 -v "$PWD":/data jobfather            # web UI on :8501
+docker run --rm -v "$PWD":/data jobfather jobfather watch          # any CLI command
 ```
+Your private files (`config.yaml`, profiles, `master_cv.tex`, `.env`, `data/`, `output/`) stay in the mounted folder; nothing personal is baked into the image. To pre-fill forms from the container, point `browser.cdp_url` at `http://host.docker.internal:9222` and add `--add-host=host.docker.internal:host-gateway`.
 
-> **Free, no-API-billing workflow:** `prepare` does everything except the browser
-> form-fill. It scores offers and writes `output/cv_<company>_<date>.pdf` and
-> `output/cover_<company>_<date>.txt` for each kept offer, so you submit them
-> yourself. This is the high-value part (per-offer tailoring) and stays within the
-> LLM free tier; only the token-heavy `apply` agent benefits from paid API limits.
+### Your browser (form pre-filling)
 
-### Web UI
-
-```bash
-uv run jobfather ui          # opens http://localhost:8501
-```
-A local multipage [Streamlit](https://streamlit.io/) app (Kapsys-inspired look,
-light/dark theme via the ⋮ menu → Settings):
-
-- **Offres** — stats, score distribution chart, filters synced to the URL (shareable
-  views), and a side drawer per offer (description, score reasons, prepare / mark as
-  applied / skip).
-- **Scraper** — runs every enabled source in the background (switching pages doesn't
-  interrupt it; a sidebar badge shows progress everywhere), with optional AI scoring,
-  a delay knob and a Stop button.
-- **Préparer** — free CV + cover letter for one offer, downloadable.
-- **Candidatures** — history of prepared, sent and skipped applications.
-
-### Reusing your logged-in browser (Module 3)
-
-`browser-use` 1.0 is **Chromium/Chrome only** (no Firefox). The most reliable way to
-keep your sessions (and limit CAPTCHAs) is to start a Chromium-based browser with a
-remote-debugging port and point `config.yaml` at it.
-
-> **Chrome blocks remote debugging on the default profile** for security, so you must
-> use a **dedicated** `--user-data-dir` and sign in once inside that window (sessions
-> then persist there for future runs):
+Forms are filled in **your** Chrome so your sessions are reused. Chrome refuses remote debugging on its default profile, so use a dedicated one and sign in once:
 
 ```bash
 google-chrome-stable --remote-debugging-port=9222 --user-data-dir="$HOME/.jobfather-chrome"
-# verify it is live:  curl -s http://localhost:9222/json/version
 ```
 ```yaml
 # config.yaml
 browser:
   cdp_url: "http://localhost:9222"
 ```
+Nothing is submitted without your confirmation unless `application.auto_submit: true`.
 
-By default the agent fills everything, uploads the CV and pastes the cover message,
-then **pauses before the final Submit** — press `[Enter]` to send or `s` to skip.
-Set `application.auto_submit: true` for fully autonomous submission (V2).
+### Alerts (optional)
+
+Set `notifications.enabled: true` in `config.yaml` and any channel in `.env`:
+
+| Channel | `.env` |
+|---|---|
+| [ntfy.sh](https://ntfy.sh) push (free, no account — install the app and subscribe to your topic) | `NTFY_TOPIC=<long-random-name>` |
+| Discord | `DISCORD_WEBHOOK_URL=…` |
+| Telegram | `TELEGRAM_BOT_TOKEN=…` and `TELEGRAM_CHAT_ID=…` |
+
+Test it from **Paramètres → Envoyer une alerte de test**, then `uv run jobfather schedule --install` for a daily run.
+
+### Google Sheets tracking (optional)
+
+1. Create a Google Cloud **service account**, download its JSON key as `google_credentials.json` (gitignored).
+2. Create a Sheet named like `tracking.google_sheets.spreadsheet_name` and share it (Editor) with the service account's `client_email`.
+
+Each application then appends a row (date, company, position, platform, URL, AI score, CV, status). Without credentials the step is skipped; SQLite always logs.
+
+## Privacy
+
+`config.yaml`, `profile_*.yaml`, `master_cv.tex`, `.env`, `*credentials*.json`, `data/` and `output/` are **gitignored**; only the `*.example.*` templates are versioned. The CV and cover letter may only use facts from your profile files.
+
+## Development
+
+```bash
+uv sync --extra dev
+uv run pytest -q                 # 39 tests: pipeline (fake LLM), store, alerts, boards,
+                                 # refresh parsing, background runner, form filler on
+                                 # local copies of the Greenhouse / Lever / Ashby forms
+uv run ruff check src tests
+uvx ty@1.4.0 check src/jobfather --python .venv
+```
+CI runs all of the above on every push, and builds + smoke-tests the Docker image.
 
 ## License
 

@@ -2,4 +2,4 @@
 
 from .generate import CVResult, generate_cv
 
-__all__ = ["generate_cv", "CVResult"]
+__all__ = ["CVResult", "generate_cv"]

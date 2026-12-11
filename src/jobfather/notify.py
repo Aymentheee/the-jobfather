@@ -21,7 +21,7 @@ from .models import Job
 def _post_json(url: str, payload: dict) -> None:
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=15):  # noqa: S310 (user-configured endpoints)
+    with urllib.request.urlopen(req, timeout=15):
         pass
 
 

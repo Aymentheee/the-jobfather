@@ -155,7 +155,7 @@ if view == "Tableau":
         alt="Candidatures modifiables : statut, date de relance et notes",
     )
 else:
-    for col, status in zip(st.columns(len(BOARD)), BOARD):
+    for col, status in zip(st.columns(len(BOARD)), BOARD, strict=True):
         items = [a for a in apps if a["status"] == status]
         with col:
             st.markdown(f"**{status}** · {len(items)}")

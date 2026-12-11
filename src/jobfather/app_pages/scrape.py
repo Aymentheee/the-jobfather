@@ -50,10 +50,10 @@ feature_cards([
 with st.expander("Ajouter une grande entreprise", icon=":material/add_business:"):
     st.caption("Cherche son career board sur Greenhouse, Lever, SmartRecruiters, Ashby et "
                "Workable, puis ajoute-le à config.yaml (une ligne, tes commentaires sont gardés).")
-    with st.form("discover", border=False):
-        with st.container(horizontal=True, vertical_alignment="bottom"):
-            company = st.text_input("Entreprise", placeholder="ex. Lalamove")
-            searched = st.form_submit_button("Chercher", icon=":material/search:")
+    with (st.form("discover", border=False),
+          st.container(horizontal=True, vertical_alignment="bottom")):
+        company = st.text_input("Entreprise", placeholder="ex. Lalamove")
+        searched = st.form_submit_button("Chercher", icon=":material/search:")
     if searched and company.strip():
         from jobfather.boards import discover
 

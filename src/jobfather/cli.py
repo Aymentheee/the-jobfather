@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
-from typing import Optional
 
 import typer
 from rich.console import Console
@@ -107,7 +107,7 @@ def scrape(
     _print_jobs(_score(cfg, store, new_jobs, delay)["kept"])
 
 
-def _print_jobs(rows: list[tuple[Job, Optional[int], str]]) -> None:
+def _print_jobs(rows: list[tuple[Job, int | None, str]]) -> None:
     if not rows:
         console.print("[dim]Nothing to show.[/dim]")
         return
@@ -133,11 +133,11 @@ def _print_jobs(rows: list[tuple[Job, Optional[int], str]]) -> None:
 @app.command()
 def cv(
     config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
-    url: Optional[str] = typer.Option(None, "--url", "-u", help="Career-site URL to tailor for"),
-    title: Optional[str] = typer.Option(None, "--title", help="Manual offer title"),
-    company: Optional[str] = typer.Option(None, "--company", help="Manual offer company"),
-    description: Optional[str] = typer.Option(None, "--description", help="Manual offer text"),
-    lang: Optional[str] = typer.Option(None, "--lang", help="Force offer language (fr|en)"),
+    url: str | None = typer.Option(None, "--url", "-u", help="Career-site URL to tailor for"),
+    title: str | None = typer.Option(None, "--title", help="Manual offer title"),
+    company: str | None = typer.Option(None, "--company", help="Manual offer company"),
+    description: str | None = typer.Option(None, "--description", help="Manual offer text"),
+    lang: str | None = typer.Option(None, "--lang", help="Force offer language (fr|en)"),
 ) -> None:
     """Tailor master_cv.tex to one offer and compile it to output/ with tectonic."""
     cfg = _load_config(config)
@@ -176,9 +176,9 @@ def cv(
 @app.command()
 def apply(
     config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
-    url: Optional[str] = typer.Option(None, "--url", "-u", help="Job application URL"),
-    cv: Optional[str] = typer.Option(None, "--cv", help="Use this CV PDF instead of generating one"),
-    lang: Optional[str] = typer.Option(None, "--lang", help="Force offer language (fr|en)"),
+    url: str | None = typer.Option(None, "--url", "-u", help="Job application URL"),
+    cv: str | None = typer.Option(None, "--cv", help="Use this CV PDF instead of generating one"),
+    lang: str | None = typer.Option(None, "--lang", help="Force offer language (fr|en)"),
     no_cover: bool = typer.Option(False, "--no-cover", help="Do not generate a cover message"),
 ) -> None:
     """Fill one application form (human-in-the-loop) with browser-use, then pause
@@ -230,7 +230,7 @@ def _apply_one(
     cfg: Config,
     job: Job,
     score=None,
-    cv_override: Optional[str] = None,
+    cv_override: str | None = None,
     with_cover: bool = True,
     store=None,
     tracker=None,
@@ -333,8 +333,8 @@ def _prepare_one(cfg, job, score, with_cover, store, tracker, show_cover) -> Non
 @app.command()
 def prepare(
     config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
-    url: Optional[str] = typer.Option(None, "--url", "-u", help="Prepare one offer URL instead of scraping"),
-    lang: Optional[str] = typer.Option(None, "--lang", help="Force offer language (fr|en)"),
+    url: str | None = typer.Option(None, "--url", "-u", help="Prepare one offer URL instead of scraping"),
+    lang: str | None = typer.Option(None, "--lang", help="Force offer language (fr|en)"),
     limit: int = typer.Option(0, "--limit", "-n", help="Max offers to prepare (0 = all kept)"),
     fresh: bool = typer.Option(False, "--fresh", help="Ignore the SQLite dedup cache"),
     no_cover: bool = typer.Option(False, "--no-cover", help="Do not generate cover letters"),
@@ -353,7 +353,7 @@ def prepare(
         job = fetch_direct(url, headless=cfg.browser.headless)
         job.language = lang if lang in ("fr", "en") else detect_language(job, cfg.default_language)
         console.print(f"[dim]{job.title} @ {job.company} — language: {job.language}[/dim]")
-        targets: list[tuple[Job, Optional[int]]] = [(job, None)]
+        targets: list[tuple[Job, int | None]] = [(job, None)]
     else:
         new_jobs = _new_jobs(cfg, store, [], fresh)
         targets = [(job, score) for job, score, _ in _score(cfg, store, new_jobs, delay)["kept"]]
@@ -526,6 +526,8 @@ def _sheets_tracker(cfg: Config):
 def ui(
     config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
     port: int = typer.Option(8501, "--port", "-p", help="Port for the web UI"),
+    address: str = typer.Option("localhost", "--address",
+                                help="Interface to listen on (0.0.0.0 inside Docker)"),
 ) -> None:
     """Launch the local web UI (Streamlit) to scrape and browse offers."""
     import os
@@ -536,14 +538,13 @@ def ui(
     env = os.environ.copy()
     env["JOBFATHER_CONFIG"] = str(Path(config).resolve())
     console.print(f"[cyan]The Jobfather UI → http://localhost:{port}  (Ctrl+C to stop)[/cyan]")
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         subprocess.run(
             [sys.executable, "-m", "streamlit", "run", str(ui_path),
-             "--server.port", str(port)],
-            env=env,
+             "--server.port", str(port), "--server.address", address,
+             "--server.headless", "true"],
+            env=env, check=False,
         )
-    except KeyboardInterrupt:
-        pass
 
 
 if __name__ == "__main__":

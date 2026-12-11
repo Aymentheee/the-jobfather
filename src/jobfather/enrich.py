@@ -8,7 +8,6 @@ python-jobspy does) and LinkedIn's guest job-posting page.
 from __future__ import annotations
 
 import json
-import re
 import time
 import urllib.error
 import urllib.request
@@ -38,7 +37,7 @@ class Refresh:
 def _status_of(url: str) -> int | None:
     try:
         req = urllib.request.Request(url, headers=_LI_UA)
-        with urllib.request.urlopen(req, timeout=20):  # noqa: S310 (offer URLs)
+        with urllib.request.urlopen(req, timeout=20):
             return 200
     except urllib.error.HTTPError as e:
         return e.code
@@ -46,8 +45,9 @@ def _status_of(url: str) -> int | None:
         return None
 
 
-def _http_closed(code: int | None) -> bool | None:
-    return True if code in (404, 410) else None
+def _http_open(code: int | None) -> bool | None:
+    """Open state implied by an HTTP status: 404/410 = closed, anything else = unknown."""
+    return False if code in (404, 410) else None
 
 
 # ---- per-source fetchers ----------------------------------------------------
@@ -64,7 +64,7 @@ def _indeed(rows: list[dict]) -> dict[str, Refresh]:
         req = urllib.request.Request("https://apis.indeed.com/graphql", headers=headers,
                                      data=json.dumps({"query": query}).encode())
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=30) as r:
                 data = json.load(r)
         except Exception:
             continue  # unknown for this chunk
@@ -96,7 +96,7 @@ def _linkedin(rows: list[dict], should_stop: Callable[[], bool]) -> dict[str, Re
                 time.sleep(wait)
             try:
                 req = urllib.request.Request(url, headers=_LI_UA)
-                with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310
+                with urllib.request.urlopen(req, timeout=20) as r:
                     page = r.read().decode("utf-8", "ignore")
                 break
             except urllib.error.HTTPError as e:
@@ -109,15 +109,17 @@ def _linkedin(rows: list[dict], should_stop: Callable[[], bool]) -> dict[str, Re
             if code == 429:
                 break  # still throttled after backing off: leave the rest for later
             if code is not None:
-                out[row["job_hash"]] = Refresh(_http_closed(code))
+                out[row["job_hash"]] = Refresh(_http_open(code))
             continue
         closed = "No longer accepting applications" in page or "closed-job" in page
         start = page.find("show-more-less-html__markup")
         desc = None
         if start >= 0:
             body = page[page.find(">", start) + 1:]
-            end = min(x for x in (body.find("show-more-less-html__button"),
-                                  body.find("</section>"), len(body)) if x >= 0)
+            button = body.find("show-more-less-html__button")
+            if button >= 0:
+                button = body.rfind("<", 0, button)  # cut before that tag, not inside it
+            end = min(x for x in (button, body.find("</section>"), len(body)) if x >= 0)
             desc = _strip_html(body[:end]) or None
         out[row["job_hash"]] = Refresh(not closed, desc)
     return out
@@ -153,7 +155,7 @@ def _board(row: dict, ats: str, token: str, ashby_cache: dict) -> Refresh:
             text = " ".join(str(d.get(k) or "") for k in ("description", "requirements", "benefits"))
             return Refresh(True, _strip_html(text) or None)
     except urllib.error.HTTPError as e:
-        return Refresh(_http_closed(e.code))
+        return Refresh(_http_open(e.code))
     except Exception:
         return Refresh(None)
     return Refresh(None)
@@ -191,7 +193,7 @@ def refresh_offers(
         if ats_token and ats_token[0] == r.get("platform"):
             out[r["job_hash"]] = _board(r, *ats_token, ashby_cache)
         elif r.get("url"):
-            out[r["job_hash"]] = Refresh(_http_closed(_status_of(str(r["url"]))))
+            out[r["job_hash"]] = Refresh(_http_open(_status_of(str(r["url"]))))
     return out
 
 

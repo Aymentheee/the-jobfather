@@ -16,6 +16,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import suppress
 from dataclasses import dataclass
 
 from ..config import BoardCompany, CompanyBoardsCfg
@@ -85,7 +86,7 @@ _ISO2 = {
 
 def _get_json(url: str):
     req = urllib.request.Request(url, headers=_UA)
-    with urllib.request.urlopen(req, timeout=_TIMEOUT) as r:  # noqa: S310 (trusted ATS hosts)
+    with urllib.request.urlopen(req, timeout=_TIMEOUT) as r:
         return json.load(r)
 
 
@@ -141,10 +142,8 @@ class AtsBoardSource(JobSource):
         with ThreadPoolExecutor(max_workers=_COMPANY_WORKERS) as pool:
             futures = {pool.submit(self._fetch_company, c): c for c in companies}
             for done, fut in enumerate(as_completed(futures), 1):
-                try:
+                with suppress(Exception):  # a dead/renamed board must not break the others
                     jobs += fut.result()
-                except Exception:
-                    pass  # a dead/renamed board must not break the others
                 if on_progress:
                     on_progress(f"{done}/{len(companies)} entreprises ({futures[fut].name})")
                 if should_stop and should_stop():
@@ -182,10 +181,8 @@ class AtsBoardSource(JobSource):
 
         def describe(p: _Posting) -> _Posting:
             if not p.description and p.detail:
-                try:
+                with suppress(Exception):  # keep the posting even without its text
                     p.description = p.detail()
-                except Exception:
-                    pass
             return p
 
         with ThreadPoolExecutor(max_workers=_DETAIL_WORKERS) as pool:
@@ -219,7 +216,7 @@ class AtsBoardSource(JobSource):
         for j in _get_json(f"https://api.lever.co/v0/postings/{comp.token}?mode=json"):
             title = j.get("text", "")
             cats = j.get("categories") or {}
-            loc = ", ".join([cats.get("location") or ""] + list(cats.get("allLocations") or []))
+            loc = ", ".join([cats.get("location") or "", *(cats.get("allLocations") or [])])
             if not self._keep(title, loc):
                 continue
             desc = j.get("descriptionPlain") or _strip_html(j.get("description", ""))
@@ -282,7 +279,7 @@ class AtsBoardSource(JobSource):
             locs = [j.get("location") or ""] + [
                 s.get("location") or "" for s in j.get("secondaryLocations") or []]
             country = ((j.get("address") or {}).get("postalAddress") or {}).get("addressCountry")
-            loc = ", ".join(x for x in locs + [country or ""] if x)
+            loc = ", ".join(x for x in [*locs, country or ""] if x)
             if not self._keep(title, loc):
                 continue
             out.append(_Posting(title=title, location=j.get("location") or loc,
@@ -295,8 +292,8 @@ class AtsBoardSource(JobSource):
         out = []
         for j in data.get("jobs", []):
             title = j.get("title", "")
-            locs = [", ".join(x for x in [l.get("city"), l.get("country")] if x)
-                    for l in j.get("locations") or []]
+            locs = [", ".join(x for x in [place.get("city"), place.get("country")] if x)
+                    for place in j.get("locations") or []]
             locs.append(", ".join(x for x in [j.get("city"), j.get("country")] if x))
             loc = " | ".join(x for x in locs if x)
             if not self._keep(title, loc):

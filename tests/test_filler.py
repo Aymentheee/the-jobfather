@@ -90,11 +90,10 @@ def test_filled_tab_stays_open_in_users_chrome(cv, tmp_path):
     import socket
     import subprocess
     import time
+    from concurrent.futures import ThreadPoolExecutor
 
     from jobfather.apply.filler import browser_page, cdp_available
     from jobfather.config import Config
-
-    from concurrent.futures import ThreadPoolExecutor
 
     sync_api = pytest.importorskip("playwright.sync_api")
     url = (FORMS / "lever.html").as_uri()

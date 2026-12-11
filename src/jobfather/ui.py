@@ -56,8 +56,15 @@ page = st.navigation(
             "app_pages/applications.py",
             title="Candidatures",
             icon=":material/assignment_turned_in:",
-            help="Suivi de tes candidatures préparées, envoyées ou ignorées, avec le CV "
-                 "utilisé pour chacune.",
+            help="Relances, avancement de chaque candidature (envoyée, entretien, offre) et "
+                 "préparation des entretiens.",
+        ),
+        st.Page(
+            "app_pages/settings.py",
+            title="Paramètres",
+            icon=":material/tune:",
+            help="Mots-clés, pays, sources, career boards, scoring et alertes : modifie "
+                 "config.yaml sans quitter l'interface.",
         ),
     ],
     position="sidebar",

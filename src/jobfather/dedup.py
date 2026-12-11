@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .models import Job, offer_key
@@ -60,7 +60,7 @@ APPLICATION_TO_OFFER_STATUS = {
 
 def _today() -> str:
     """UTC date, matching SQLite's date('now')."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return datetime.now(UTC).strftime("%Y-%m-%d")
 
 
 class JobStore:

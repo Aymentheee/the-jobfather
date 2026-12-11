@@ -253,7 +253,7 @@ def cdp_available(cfg: Config) -> bool:
         return False
     try:
         with urllib.request.urlopen(cfg.browser.cdp_url.rstrip("/") + "/json/version",
-                                    timeout=3):  # noqa: S310 (local debugging port)
+                                    timeout=3):
             return True
     except Exception:
         return False

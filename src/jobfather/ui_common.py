@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 from html import escape
 from pathlib import Path
 from urllib.parse import quote
@@ -443,7 +444,8 @@ def hero_visual(offers: list[dict], badge_title: str, badge_sub: str, live: bool
     """Floating stack of the best offers + a live status badge (Kapsys hero visual)."""
     rows = []
     for o in offers:
-        initials = "".join(w[0] for w in str(o["company"]).split()[:2]).upper() or "?"
+        words = re.findall(r"\w+", str(o["company"]))
+        initials = "".join(w[0] for w in words[:2]).upper() or "?"
         score = "" if o.get("score") is None else f'<span class="jf-score">{int(o["score"])}</span>'
         rows.append(
             '<div class="jf-offer">'
@@ -652,14 +654,14 @@ def render_apply_actions(cfg: Config, row: dict, cv_pdf: str, cover: str) -> Non
             if not cdp_available(cfg):
                 st.session_state[f"fill_{job_hash}"] = "no-cdp"
             else:
-                with st.spinner(f"Remplissage du formulaire {form[0]} dans ton Chrome…"):
-                    # Playwright's sync API needs a thread without an event loop.
-                    with ThreadPoolExecutor(1) as pool:
-                        try:
-                            st.session_state[f"fill_{job_hash}"] = pool.submit(
-                                _fill_in_browser, cfg, job, cv_pdf, cover).result(timeout=180)
-                        except Exception as exc:
-                            st.session_state[f"fill_{job_hash}"] = f"{type(exc).__name__}: {exc}"
+                # Playwright's sync API needs a thread without an event loop.
+                with (st.spinner(f"Remplissage du formulaire {form[0]} dans ton Chrome…"),
+                      ThreadPoolExecutor(1) as pool):
+                    try:
+                        st.session_state[f"fill_{job_hash}"] = pool.submit(
+                            _fill_in_browser, cfg, job, cv_pdf, cover).result(timeout=180)
+                    except Exception as exc:
+                        st.session_state[f"fill_{job_hash}"] = f"{type(exc).__name__}: {exc}"
         if st.button("J'ai envoyé ma candidature", key=f"sent-{job_hash}", icon=":material/send:"):
             track(cfg, job, score_of(row), cv_pdf, "Envoyée")
             st.toast("Candidature enregistrée — relance prévue dans "

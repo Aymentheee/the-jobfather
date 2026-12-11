@@ -138,7 +138,7 @@ class Config(BaseModel):
     notifications: NotificationsCfg = Field(default_factory=NotificationsCfg)
 
     @classmethod
-    def load(cls, path: str | Path = "config.yaml") -> "Config":
+    def load(cls, path: str | Path = "config.yaml") -> Config:
         p = Path(path)
         if not p.exists():
             raise FileNotFoundError(

@@ -1,0 +1,22 @@
+# Private files are mounted at runtime, never baked into the image.
+.env
+config.yaml
+profile_*.yaml
+!profile.example.yaml
+master_cv.tex
+*credentials*.json
+data/
+output/
+
+# Local tooling / caches
+.venv/
+.git/
+.github/
+.agents/
+.claude/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+docs/
+tests/

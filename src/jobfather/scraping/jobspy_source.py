@@ -33,7 +33,7 @@ class JobSpySource(JobSource):
         self.keywords = keywords or [""]
         # Sweep every target country (one Indeed/LinkedIn query each); fall back
         # to the single jobspy.location when no country list is given.
-        self.countries = countries or [cfg.location] or [""]
+        self.countries = countries or [cfg.location]
 
     def fetch(
         self,
