@@ -35,6 +35,9 @@ class FiltersCfg(BaseModel):
     blacklist_keywords: list[str] = Field(default_factory=list)
     blacklist_companies: list[str] = Field(default_factory=list)
     min_score: int = 60
+    triage: bool = True           # cheap batched title triage before detailed scoring
+    triage_batch: int = 20        # offers per triage call
+    score_batch: int = 5          # offers per detailed scoring call (1 = one call each)
 
 
 class JobspyCfg(BaseModel):
@@ -95,6 +98,17 @@ class ApplicationCfg(BaseModel):
     auto_submit: bool = False
 
 
+class NotificationsCfg(BaseModel):
+    """Push alerts for new top offers and due follow-ups. Channel secrets live in
+    .env: NTFY_TOPIC (+ NTFY_SERVER), DISCORD_WEBHOOK_URL, TELEGRAM_BOT_TOKEN +
+    TELEGRAM_CHAT_ID. Every channel whose variables are set is used."""
+
+    enabled: bool = False
+    min_score: int = 70           # alert only for offers scoring at least this
+    max_items: int = 10           # offers listed per alert
+    follow_up_days: int = 7       # remind to follow up this long after sending
+
+
 class GoogleSheetsCfg(BaseModel):
     enabled: bool = False
     spreadsheet_name: str = "The Jobfather Applications"
@@ -121,6 +135,7 @@ class Config(BaseModel):
     cv: CvCfg = Field(default_factory=CvCfg)
     application: ApplicationCfg = Field(default_factory=ApplicationCfg)
     tracking: TrackingCfg = Field(default_factory=TrackingCfg)
+    notifications: NotificationsCfg = Field(default_factory=NotificationsCfg)
 
     @classmethod
     def load(cls, path: str | Path = "config.yaml") -> "Config":

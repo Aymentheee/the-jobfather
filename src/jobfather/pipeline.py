@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable
 from .config import Config
 from .dedup import JobStore
 from .models import Job
-from .scoring import Scorer
+from .scoring import TRIAGE_REASON, Scorer, detect_language
 
 Progress = Callable[[str], None]
 StopFlag = Callable[[], bool]
@@ -103,38 +103,109 @@ def score_and_store(
     on_progress: Callable[[int, int], None] | None = None,
     should_stop: StopFlag | None = None,
 ) -> dict:
-    """Score each job, persist non-errored ones (errored = retried next run).
+    """Score jobs as cheaply as possible and persist the verdicts.
 
-    Returns ``{"kept": [(job, score, reasons)...], "rejected": int, "errored": int}``.
-    Unscored jobs left when ``should_stop`` fires are simply not cached, so the
-    next run picks them up again.
+    1. Free verdicts: blacklist hits, and offers already scored under another
+       source (same company + title) reuse that verdict.
+    2. Triage (``filters.triage``): one LLM call per ``triage_batch`` offers drops
+       clear mismatches from their title/company/location alone.
+    3. Detailed scoring of the survivors, ``score_batch`` offers per call.
+    Duplicates inside ``jobs`` are scored once. Errored jobs (network/quota) and
+    jobs left when ``should_stop`` fires are not cached, so the next run retries
+    them. ``delay`` seconds separate LLM calls.
+
+    Returns ``{"kept": [(job, score, reasons)...], "rejected", "errored", "triaged",
+    "reused", "llm_calls"}``.
     """
+    flt = cfg.filters
     scorer = Scorer(cfg)
+    stop = should_stop or (lambda: False)
     kept: list[tuple[Job, int, str]] = []
-    n_rejected = n_errored = 0
-    total = len(jobs)
+    stats = {"rejected": 0, "errored": 0, "triaged": 0, "reused": 0, "llm_calls": 0}
+    total, done = len(jobs), 0
 
-    for i, job in enumerate(jobs):
-        if should_stop and should_stop():
-            break
-        res = scorer.score(job)
-        job.language = res.language
-        if res.error:
-            n_errored += 1
-        else:
-            keep = (not res.rejected) and res.score >= cfg.filters.min_score
-            store.upsert_job(
-                job, score=res.score, status="scored" if keep else "rejected",
-                reasons=res.reasons,
-            )
-            if keep:
-                kept.append((job, res.score, res.reasons))
-            else:
-                n_rejected += 1
+    def advance(n: int) -> None:
+        nonlocal done
+        done += n
         if on_progress:
-            on_progress(i + 1, total)
-        if delay and i < total - 1:
+            on_progress(done, total)
+
+    def record(job: Job, score: int, rejected: bool, reasons: str) -> None:
+        keep = (not rejected) and score >= flt.min_score
+        store.upsert_job(job, score=score, status="scored" if keep else "rejected",
+                         reasons=reasons)
+        if keep:
+            kept.append((job, score, reasons))
+        else:
+            stats["rejected"] += 1
+
+    def llm_call() -> None:
+        if delay and stats["llm_calls"]:
             time.sleep(delay)
+        stats["llm_calls"] += 1
+
+    # 1) Free verdicts; group the rest by offer identity (one LLM verdict per group).
+    index = store.scored_index()
+    groups: dict[str, list[Job]] = {}
+    for job in jobs:
+        prior = index.get(job.offer_key())
+        reason = scorer.hard_rejected(job)
+        if reason:
+            job.language = detect_language(job, cfg.default_language)
+            record(job, 0, True, reason)
+            advance(1)
+        elif prior is not None:
+            job.language = detect_language(job, cfg.default_language)
+            score, status, why = prior
+            record(job, score, status == "rejected", f"Même offre déjà scorée — {why or ''}")
+            stats["reused"] += 1
+            advance(1)
+        else:
+            groups.setdefault(job.offer_key(), []).append(job)
+    leaders = [g[0] for g in groups.values()]
+
+    # 2) Batched triage on titles.
+    survivors = leaders
+    if flt.triage and leaders:
+        survivors = []
+        size = max(1, flt.triage_batch)
+        for i in range(0, len(leaders), size):
+            if stop():
+                break
+            chunk = leaders[i:i + size]
+            llm_call()
+            verdicts = scorer.triage(chunk)
+            for job, ok in zip(chunk, verdicts or [None] * len(chunk)):
+                group = groups[job.offer_key()]
+                if ok is None:
+                    stats["errored"] += len(group)
+                    advance(len(group))
+                elif ok:
+                    survivors.append(job)
+                else:
+                    for j in group:
+                        j.language = detect_language(j, cfg.default_language)
+                        record(j, 0, True, TRIAGE_REASON)
+                    stats["triaged"] += len(group)
+                    advance(len(group))
+
+    # 3) Detailed scoring, several offers per call.
+    size = max(1, flt.score_batch)
+    for i in range(0, len(survivors), size):
+        if stop():
+            break
+        chunk = survivors[i:i + size]
+        llm_call()
+        for job, res in zip(chunk, scorer.score_batch(chunk)):
+            group = groups[job.offer_key()]
+            if res.error:
+                stats["errored"] += len(group)
+            else:
+                for j in group:
+                    j.language = res.language
+                    record(j, res.score, res.rejected, res.reasons)
+                stats["reused"] += len(group) - 1
+            advance(len(group))
 
     kept.sort(key=lambda t: t[1], reverse=True)
-    return {"kept": kept, "rejected": n_rejected, "errored": n_errored}
+    return {"kept": kept, **stats}

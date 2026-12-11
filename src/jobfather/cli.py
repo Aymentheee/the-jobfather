@@ -12,6 +12,7 @@ from rich.table import Table
 from .config import Config
 from .dedup import JobStore
 from .models import Job
+from .notify import notify_followups, notify_offers
 
 app = typer.Typer(
     name="jobfather",
@@ -42,6 +43,45 @@ def _collect(cfg: Config, extra_urls: list[str]) -> list[Job]:
     return jobs
 
 
+def _new_jobs(cfg: Config, store: JobStore, extra_urls: list[str], fresh: bool) -> list[Job]:
+    """Collect, then keep offers not already cached (unless ``fresh``)."""
+    from .pipeline import dedup_new
+
+    jobs = _collect(cfg, extra_urls)
+    new_jobs = dedup_new(jobs, store, fresh=fresh)
+    console.print(f"[bold]{len(jobs)}[/bold] collected, [bold]{len(new_jobs)}[/bold] new.")
+    return new_jobs
+
+
+def _score(cfg: Config, store: JobStore, jobs: list[Job], delay: float) -> dict:
+    """Triage + batched scoring (pipeline.score_and_store) with a live status line."""
+    from .pipeline import score_and_store
+
+    with console.status("Scoring IA…") as status:
+        result = score_and_store(
+            cfg, jobs, store, delay=delay,
+            on_progress=lambda i, n: status.update(f"Scoring IA… {i}/{n}"))
+    summary = (
+        f"[green]{len(result['kept'])} kept[/green] · {result['rejected']} rejected"
+        f" ({result['triaged']} by the title triage) · {result['llm_calls']} LLM calls"
+        f" for {len(jobs)} offers"
+    )
+    if result["reused"]:
+        summary += f" · {result['reused']} verdicts reused"
+    if result["errored"]:
+        summary += (f" · [yellow]{result['errored']} not scored[/yellow] (network/quota — "
+                    "retried next run; add --delay 4)")
+    console.print(summary + "\n")
+    _report_notify(notify_offers(cfg, result["kept"]))
+    return result
+
+
+def _report_notify(sent: dict[str, str]) -> None:
+    for channel, outcome in sent.items():
+        color = "green" if outcome == "ok" else "yellow"
+        console.print(f"[{color}]↳ alerte {channel} : {outcome}[/{color}]")
+
+
 @app.command()
 def scrape(
     config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
@@ -53,17 +93,7 @@ def scrape(
     """Collect offers, deduplicate, detect language and score them (0-100)."""
     cfg = _load_config(config)
     store = JobStore(cfg.tracking.sqlite.db_path)
-
-    jobs = _collect(cfg, url)
-    console.print(f"[bold]{len(jobs)}[/bold] offers collected.")
-
-    # Deduplicate against the SQLite cache.
-    new_jobs: list[Job] = []
-    for job in jobs:
-        if not fresh and store.is_seen(job.dedup_hash()):
-            continue
-        new_jobs.append(job)
-    console.print(f"[bold]{len(new_jobs)}[/bold] new after dedup.")
+    new_jobs = _new_jobs(cfg, store, url, fresh)
 
     if no_llm:
         from .scoring import detect_language
@@ -74,46 +104,7 @@ def scrape(
         _print_jobs([(j, None, "") for j in new_jobs])
         return
 
-    import time
-
-    from .scoring import Scorer
-
-    scorer = Scorer(cfg)
-    kept: list[tuple[Job, int, str]] = []
-    n_rejected = n_errored = 0
-    with console.status("Scoring with the LLM…"):
-        for job in new_jobs:
-            res = scorer.score(job)
-            job.language = res.language
-            if res.error:
-                # Transient failure (network / rate-limit): do NOT cache it,
-                # so the offer is retried on the next run instead of lost.
-                n_errored += 1
-                continue
-            keep = (not res.rejected) and res.score >= cfg.filters.min_score
-            store.upsert_job(
-                job, score=res.score, status="scored" if keep else "rejected",
-                reasons=res.reasons,
-            )
-            if keep:
-                kept.append((job, res.score, res.reasons))
-            else:
-                n_rejected += 1
-            if delay:
-                time.sleep(delay)
-
-    kept.sort(key=lambda t: t[1], reverse=True)
-    summary = (
-        f"[green]{len(kept)} kept[/green] · {n_rejected} rejected"
-        f" (score < {cfg.filters.min_score} or off-criteria)"
-    )
-    if n_errored:
-        summary += (
-            f" · [yellow]{n_errored} not scored[/yellow] (network/rate-limit — "
-            "retry, or add --delay 2)"
-        )
-    console.print(summary + "\n")
-    _print_jobs(kept)
+    _print_jobs(_score(cfg, store, new_jobs, delay)["kept"])
 
 
 def _print_jobs(rows: list[tuple[Job, Optional[int], str]]) -> None:
@@ -219,12 +210,19 @@ def apply(
     _apply_one(cfg, job, score=None, cv_override=cv, with_cover=not no_cover)
 
 
+# Application outcome (as logged in Sheets / the applications table) -> offer status.
+APPLICATION_TO_OFFER_STATUS = {
+    "Préparée": "prepared", "Envoyée": "applied", "Entretien": "interview",
+    "Offre reçue": "offer", "Refusée": "declined", "Ignorée": "skipped",
+}
+
+
 def _track(cfg: Config, job: Job, score, cv_path, status, store=None, tracker=None) -> None:
     """Record an application outcome in SQLite and (if enabled) Google Sheets."""
     store = store or JobStore(cfg.tracking.sqlite.db_path)
-    db_status = {"Envoyée": "applied", "Ignorée": "skipped", "Préparée": "prepared"}.get(status, "error")
-    store.upsert_job(job, score=score, status=db_status)
-    store.record_application(job, ai_score=score, cv_pdf_path=cv_path, status=status)
+    store.upsert_job(job, score=score, status=APPLICATION_TO_OFFER_STATUS.get(status, "error"))
+    store.record_application(job, ai_score=score, cv_pdf_path=cv_path, status=status,
+                             follow_up_days=cfg.notifications.follow_up_days)
     try:
         from .tracking import SheetsTracker
 
@@ -291,28 +289,8 @@ def run(
     cfg = _load_config(config)
     store = JobStore(cfg.tracking.sqlite.db_path)
 
-    jobs = _collect(cfg, [])
-    new_jobs = [
-        j for j in jobs if fresh or not store.is_seen(j.dedup_hash())
-    ]
-    console.print(f"[bold]{len(jobs)}[/bold] collected, [bold]{len(new_jobs)}[/bold] new.")
-
-    from .scoring import Scorer
-
-    scorer = Scorer(cfg)
-    kept: list[tuple[Job, int]] = []
-    with console.status("Scoring…"):
-        for job in new_jobs:
-            r = scorer.score(job)
-            job.language = r.language
-            if r.error:
-                continue  # don't cache transient failures; retry next run
-            keep = (not r.rejected) and r.score >= cfg.filters.min_score
-            store.upsert_job(job, score=r.score, status="scored" if keep else "rejected",
-                             reasons=r.reasons)
-            if keep:
-                kept.append((job, r.score))
-    kept.sort(key=lambda t: t[1], reverse=True)
+    new_jobs = _new_jobs(cfg, store, [], fresh)
+    kept = [(job, score) for job, score, _ in _score(cfg, store, new_jobs, 0.0)["kept"]]
     if limit > 0:
         kept = kept[:limit]
     console.print(f"[green]{len(kept)}[/green] offer(s) to apply to.\n")
@@ -384,41 +362,10 @@ def prepare(
         console.print(f"[dim]{job.title} @ {job.company} — language: {job.language}[/dim]")
         targets: list[tuple[Job, Optional[int]]] = [(job, None)]
     else:
-        import time
-
-        from .scoring import Scorer
-
-        jobs = _collect(cfg, [])
-        new_jobs = [j for j in jobs if fresh or not store.is_seen(j.dedup_hash())]
-        console.print(f"[bold]{len(jobs)}[/bold] collected, [bold]{len(new_jobs)}[/bold] new.")
-
-        scorer = Scorer(cfg)
-        kept: list[tuple[Job, Optional[int]]] = []
-        n_rejected = n_errored = 0
-        with console.status("Scoring with the LLM…"):
-            for job in new_jobs:
-                r = scorer.score(job)
-                job.language = r.language
-                if r.error:
-                    n_errored += 1
-                    continue
-                keep = (not r.rejected) and r.score >= cfg.filters.min_score
-                store.upsert_job(job, score=r.score, status="scored" if keep else "rejected",
-                                 reasons=r.reasons)
-                if keep:
-                    kept.append((job, r.score))
-                else:
-                    n_rejected += 1
-                if delay:
-                    time.sleep(delay)
-        kept.sort(key=lambda t: (t[1] or 0), reverse=True)
+        new_jobs = _new_jobs(cfg, store, [], fresh)
+        targets = [(job, score) for job, score, _ in _score(cfg, store, new_jobs, delay)["kept"]]
         if limit > 0:
-            kept = kept[:limit]
-        summary = f"[green]{len(kept)} to prepare[/green] · {n_rejected} rejected"
-        if n_errored:
-            summary += f" · [yellow]{n_errored} not scored[/yellow] (retry / --delay 2)"
-        console.print(summary + "\n")
-        targets = kept
+            targets = targets[:limit]
 
     tracker = _sheets_tracker(cfg)
     for i, (job, score) in enumerate(targets, 1):
@@ -427,6 +374,153 @@ def prepare(
         _prepare_one(cfg, job, score, not no_cover, store, tracker, show_cover=(url is not None))
 
     console.print("\n[bold green]Done.[/bold green] Submit each offer yourself with the CV + cover letter above.")
+
+
+ACTIVE_STATUSES = ("scored", "prepared", "applied", "interview", "offer")
+
+
+@app.command()
+def refresh(
+    config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
+    all_offers: bool = typer.Option(False, "--all", help="Every stored offer, not only the "
+                                    "kept / prepared / applied ones"),
+    limit: int = typer.Option(0, "--limit", "-n", help="Max offers to check (0 = all)"),
+) -> None:
+    """Fetch missing descriptions and mark offers that are no longer online as expired."""
+    from .enrich import apply_refresh, refresh_offers
+
+    cfg = _load_config(config)
+    store = JobStore(cfg.tracking.sqlite.db_path)
+    rows = [r for r in store.list_seen(limit=1_000_000)
+            if r["status"] != "expired" and (all_offers or r["status"] in ACTIVE_STATUSES)]
+    if limit > 0:
+        rows = rows[:limit]
+    with console.status(f"Vérification de {len(rows)} offres…") as status:
+        results = refresh_offers(rows, cfg, on_progress=lambda m: status.update(m))
+    described, closed = apply_refresh(store, results)
+    console.print(f"[bold]{len(rows)}[/bold] offres vérifiées · [green]{described}[/green] "
+                  f"descriptions à jour · [yellow]{closed}[/yellow] expirées · "
+                  f"{len(rows) - len(results)} non vérifiables (limitées ou sans URL)")
+
+
+@app.command()
+def watch(
+    config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
+    delay: float = typer.Option(4.0, "--delay", help="Seconds between LLM calls"),
+    no_refresh: bool = typer.Option(False, "--no-refresh",
+                                    help="Skip re-checking active offers (descriptions / closed)"),
+) -> None:
+    """Unattended run for a timer: scrape → triage/score → alert on new top offers →
+    refresh active offers → remind due follow-ups."""
+    from datetime import datetime
+
+    cfg = _load_config(config)
+    store = JobStore(cfg.tracking.sqlite.db_path)
+    console.rule(f"The Jobfather watch — {datetime.now():%Y-%m-%d %H:%M}")
+    _score(cfg, store, _new_jobs(cfg, store, [], fresh=False), delay)
+    if not no_refresh:
+        refresh(config=config, all_offers=False, limit=0)
+    due = store.due_followups()
+    if due:
+        console.print(f"[yellow]{len(due)} candidature(s) à relancer.[/yellow]")
+        _report_notify(notify_followups(cfg, due))
+
+
+@app.command()
+def schedule(
+    config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
+    at: str = typer.Option("08:00", "--at", help="Daily time, HH:MM"),
+    install: bool = typer.Option(False, "--install",
+                                 help="Write and enable the systemd user timer"),
+) -> None:
+    """Run `jobfather watch` every day with a systemd user timer (Linux).
+    Without --install, only prints the units (and a cron alternative)."""
+    import re
+    import shutil
+    import subprocess
+
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", at):
+        console.print("[red]--at must be HH:MM (24h).[/red]")
+        raise typer.Exit(code=1)
+    root = Path.cwd().resolve()
+    uv = shutil.which("uv") or "uv"
+    cfg_path = Path(config).resolve()
+    service = (
+        "[Unit]\nDescription=The Jobfather — daily job watch\n\n"
+        f"[Service]\nType=oneshot\nWorkingDirectory={root}\n"
+        f"ExecStart={uv} run jobfather watch -c {cfg_path}\n"
+    )
+    timer = (
+        f"[Unit]\nDescription=Run The Jobfather watch daily at {at}\n\n"
+        f"[Timer]\nOnCalendar=*-*-* {at}:00\nPersistent=true\n\n"
+        "[Install]\nWantedBy=timers.target\n"
+    )
+    unit_dir = Path.home() / ".config/systemd/user"
+    if not install:
+        console.print(f"[bold]{unit_dir}/jobfather-watch.service[/bold]\n{service}")
+        console.print(f"[bold]{unit_dir}/jobfather-watch.timer[/bold]\n{timer}")
+        hh, mm = at.split(":")
+        console.print(f"[dim]Cron alternative: {int(mm)} {int(hh)} * * * cd {root} && "
+                      f"{uv} run jobfather watch -c {cfg_path} >> watch.log 2>&1[/dim]\n"
+                      "Run again with [bold]--install[/bold] to enable the timer.")
+        return
+    unit_dir.mkdir(parents=True, exist_ok=True)
+    (unit_dir / "jobfather-watch.service").write_text(service, encoding="utf-8")
+    (unit_dir / "jobfather-watch.timer").write_text(timer, encoding="utf-8")
+    for cmd in (["systemctl", "--user", "daemon-reload"],
+                ["systemctl", "--user", "enable", "--now", "jobfather-watch.timer"]):
+        subprocess.run(cmd, check=True)
+    console.print(f"[green]✓ Timer enabled: watch runs daily at {at}.[/green] "
+                  "Logs: journalctl --user -u jobfather-watch")
+
+
+boards_app = typer.Typer(help="Company career boards: find and add companies.",
+                         no_args_is_help=True)
+app.add_typer(boards_app, name="boards")
+
+
+@boards_app.command("discover")
+def boards_discover(
+    name: str = typer.Argument(..., help='Company name, e.g. "Funding Societies"'),
+    config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
+    add: bool = typer.Option(False, "--add", help="Add the best board to config.yaml"),
+) -> None:
+    """Find a company's board on Greenhouse / Lever / SmartRecruiters / Ashby / Workable."""
+    from .boards import add_board, discover
+
+    cfg = _load_config(config)
+    with console.status(f"Recherche du board de « {name} »…"):
+        found = discover(name, cfg)
+    if not found:
+        console.print("[yellow]Aucun board trouvé sur les 5 ATS (essaie une autre "
+                      "orthographe, ou l'entreprise utilise Workday / un site maison).[/yellow]")
+        raise typer.Exit(code=1)
+    table = Table()
+    for col in ("ATS", "Token", "Offres", "Pertinentes (pays + métier)"):
+        table.add_column(col)
+    for f in found:
+        table.add_row(f.ats, f.token, str(f.total), str(f.matches))
+    console.print(table)
+    if add:
+        best = found[0]
+        if add_board(config, name, best.ats, best.token):
+            console.print(f"[green]✓ Ajouté : {name} ({best.ats}/{best.token})[/green]")
+        else:
+            console.print("[dim]Déjà présent dans config.yaml.[/dim]")
+
+
+@boards_app.command("list")
+def boards_list(
+    config: str = typer.Option("config.yaml", "--config", "-c", help="Path to config.yaml"),
+) -> None:
+    """List the configured company boards."""
+    cfg = _load_config(config)
+    table = Table()
+    for col in ("Entreprise", "ATS", "Token"):
+        table.add_column(col)
+    for c in cfg.sources.company_boards.companies:
+        table.add_row(c.name, c.ats, c.token)
+    console.print(table)
 
 
 def _sheets_tracker(cfg: Config):

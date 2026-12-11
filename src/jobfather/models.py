@@ -3,8 +3,18 @@
 from __future__ import annotations
 
 import hashlib
+import re
 
 from pydantic import BaseModel, Field
+
+
+def offer_key(company: str | None, title: str | None) -> str:
+    """Source-independent identity of an offer: the same role at the same company
+    seen on LinkedIn and on the company's board gets the same key. ``\\W`` keeps
+    CJK word characters, so Chinese/Japanese titles still compare."""
+    def norm(s: str | None) -> str:
+        return re.sub(r"\W+", " ", (s or "").lower()).strip()
+    return f"{norm(company)}|{norm(title)}"
 
 
 class Job(BaseModel):
@@ -29,14 +39,17 @@ class Job(BaseModel):
         basis = self.external_id or self.url or f"{self.platform}|{self.title}|{self.company}"
         return hashlib.sha256(basis.strip().lower().encode("utf-8")).hexdigest()[:16]
 
-    def to_scoring_text(self) -> str:
+    def offer_key(self) -> str:
+        return offer_key(self.company, self.title)
+
+    def to_scoring_text(self, max_description: int = 4000) -> str:
         """Compact representation handed to the LLM scorer."""
         return (
             f"Title: {self.title}\n"
             f"Company: {self.company}\n"
             f"Location: {self.location or 'N/A'}\n"
             f"Posted: {self.date_posted or 'N/A'}\n"
-            f"Description:\n{self.description[:4000]}"
+            f"Description:\n{self.description[:max_description]}"
         )
 
 

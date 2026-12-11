@@ -13,6 +13,7 @@ from datetime import datetime
 
 from .config import Config
 from .dedup import JobStore
+from .notify import notify_offers
 from .pipeline import collect_offers, dedup_new, score_and_store
 from .scoring import detect_language
 
@@ -34,7 +35,11 @@ class ScrapeRun:
     kept: int = 0
     rejected: int = 0
     errored: int = 0
+    triaged: int = 0                # dropped by the cheap title triage
+    reused: int = 0                 # verdict reused from the same offer elsewhere
+    llm_calls: int = 0
     source_errors: list[str] = field(default_factory=list)
+    notified: dict[str, str] = field(default_factory=dict)   # alert channel -> outcome
     error: str | None = None
     started_at: datetime = field(default_factory=datetime.now)
     finished_at: datetime | None = None
@@ -99,8 +104,9 @@ class ScrapeManager:
                 result = score_and_store(cfg, new_jobs, store, delay=run.delay,
                                          on_progress=on_score, should_stop=run.stop_requested)
                 run.kept = len(result["kept"])
-                run.rejected = result["rejected"]
-                run.errored = result["errored"]
+                for k in ("rejected", "errored", "triaged", "reused", "llm_calls"):
+                    setattr(run, k, result[k])
+                run.notified = notify_offers(cfg, result["kept"])
             run.state = "stopped" if run.stop_requested() else "done"
             run.phase = "Arrêté" if run.state == "stopped" else "Terminé"
         except Exception as exc:  # surfaced in the UI instead of dying silently

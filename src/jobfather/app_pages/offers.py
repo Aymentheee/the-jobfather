@@ -7,6 +7,7 @@ import streamlit as st
 
 from jobfather.config import Config
 from jobfather.ui_common import (
+    SENT_STATUSES,
     STATUS_COLORS,
     STATUS_LABELS,
     clean,
@@ -22,6 +23,8 @@ from jobfather.ui_common import (
     offers_dataframe,
     prepare_offer,
     process_band,
+    refresh_row,
+    render_prepared,
     score_of,
     section,
     stats_band,
@@ -35,6 +38,7 @@ _SCORE_LABELS = ["0–19", "20–39", "40–59", "60–79", "80–100"]
 
 @st.dialog("Fiche de l'offre", position="right", width="large")
 def offer_drawer(row: dict, cfg: Config) -> None:
+    row = store.get_job(row["job_hash"]) or row  # pick up refreshes made in this drawer
     score = score_of(row)
     status = clean(row.get("status")) or "new"
     kicker(" · ".join(x for x in [clean(row.get("platform")), clean(row.get("location"))] if x))
@@ -61,8 +65,13 @@ def offer_drawer(row: dict, cfg: Config) -> None:
         if description:
             st.markdown(str(description))
         else:
-            st.caption("Description non enregistrée (offre collectée avant cette version). "
-                       "Re-scrape avec « Ignorer le cache » pour l'obtenir.")
+            st.caption("Description pas encore récupérée.")
+            if st.button("Récupérer la description", icon=":material/download:"):
+                with st.spinner("Récupération…"):
+                    _, is_open = refresh_row(cfg, store, row)
+                st.toast("Offre close : marquée « Expirée »." if is_open is False
+                         else "Description mise à jour.", icon=":material/check:")
+                st.rerun(scope="fragment")
 
     job = job_from_row(row, cfg.default_language)
     with st.container(horizontal=True):
@@ -79,7 +88,8 @@ def offer_drawer(row: dict, cfg: Config) -> None:
             st.toast("Offre ignorée.", icon=":material/check:")
             st.rerun()
     if do_prepare:
-        prepare_offer(cfg, job, score)
+        prepare_offer(cfg, store, row)
+    render_prepared(row)
 
 
 cfg = load_config()
@@ -126,11 +136,18 @@ with right:
 if boards:
     marquee(f"Les career boards de {len(boards)} grands groupes", [c.name for c in boards])
 counts = store.status_counts()
+if df.empty:
+    relevant = new_week = 0
+else:
+    live = df[~df["status"].isin(["rejected", "expired"])]
+    relevant = int((live["score"].fillna(-1) >= cfg.filters.min_score).sum())
+    week_ago = (pd.Timestamp.now("UTC") - pd.Timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+    new_week = int((df["first_seen"] >= week_ago).sum())
 stats_band([
-    (f"{sum(counts.values()):,}".replace(",", " "), "Offres en base"),
-    (str(counts.get("scored", 0)), "Retenues par l'IA"),
+    (str(relevant), f"Offres pertinentes (score ≥ {cfg.filters.min_score})"),
+    (str(new_week), "Nouvelles cette semaine"),
     (str(counts.get("prepared", 0)), "CV + lettres préparés"),
-    (str(counts.get("applied", 0)), "Candidatures envoyées"),
+    (str(sum(counts.get(s, 0) for s in SENT_STATUSES)), "Candidatures envoyées"),
 ])
 
 if df.empty:
@@ -184,11 +201,14 @@ with st.container(horizontal=True, vertical_alignment="bottom"):
     platforms_sel = st.multiselect("Plateforme", sorted(df["platform"].dropna().unique()),
                                    key="plateforme", bind="query-params", placeholder="Toutes")
 present = set(df["status"].dropna())
-statuses = st.pills("Statut", [s for s in STATUS_LABELS if s in present],
-                    selection_mode="multi", format_func=lambda s: STATUS_LABELS.get(s, s),
-                    key="statut", bind="query-params")
+with st.container(horizontal=True, vertical_alignment="bottom"):
+    statuses = st.pills("Statut", [s for s in STATUS_LABELS if s in present],
+                        selection_mode="multi", format_func=lambda s: STATUS_LABELS.get(s, s),
+                        key="statut", bind="query-params")
+    show_expired = st.toggle("Afficher les offres expirées", key="expirees",
+                             bind="query-params")
 
-view = df
+view = df if show_expired or "expired" in (statuses or []) else df[df["status"] != "expired"]
 if min_score:
     view = view[view["score"].fillna(-1) >= min_score]
 if platforms_sel:

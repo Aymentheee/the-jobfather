@@ -9,6 +9,7 @@ from __future__ import annotations
 import streamlit as st
 
 from jobfather.ui_common import (
+    CONFIG_PATH,
     feature_cards,
     get_scrape_manager,
     get_store,
@@ -45,6 +46,35 @@ feature_cards([
      "Scraper Playwright dédié aux offres francophones." if src.wttj.enabled else off,
      src.wttj.enabled),
 ])
+
+with st.expander("Ajouter une grande entreprise", icon=":material/add_business:"):
+    st.caption("Cherche son career board sur Greenhouse, Lever, SmartRecruiters, Ashby et "
+               "Workable, puis ajoute-le à config.yaml (une ligne, tes commentaires sont gardés).")
+    with st.form("discover", border=False):
+        with st.container(horizontal=True, vertical_alignment="bottom"):
+            company = st.text_input("Entreprise", placeholder="ex. Lalamove")
+            searched = st.form_submit_button("Chercher", icon=":material/search:")
+    if searched and company.strip():
+        from jobfather.boards import discover
+
+        with st.spinner(f"Recherche du board de « {company} »…"):
+            st.session_state["discovered"] = (company.strip(), discover(company.strip(), cfg))
+    if found := st.session_state.get("discovered"):
+        name, boards = found
+        if not boards:
+            st.caption(f"Aucun board public trouvé pour « {name} » (Workday ou site maison ?).")
+        for b in boards:
+            with st.container(horizontal=True, vertical_alignment="center"):
+                st.markdown(f"**{b.ats}** · `{b.token}` — {b.total} offres, "
+                            f"**{b.matches}** pertinentes (pays + métier)")
+                if st.button("Ajouter", key=f"add-{b.ats}-{b.token}", icon=":material/add:"):
+                    from jobfather.boards import add_board
+
+                    added = add_board(CONFIG_PATH, name, b.ats, b.token)
+                    st.toast(f"{name} ajouté aux career boards." if added
+                             else f"{name} est déjà configuré.", icon=":material/check:")
+                    st.session_state.pop("discovered", None)
+                    st.rerun()
 
 # ---- Scrape form -----------------------------------------------------------
 section("Lancer", "Nouvelle collecte.", left=True)
@@ -95,7 +125,11 @@ def run_panel() -> None:
     took =int((run.finished_at - run.started_at).total_seconds())
     summary = f"{run.collected} collectées · {run.new} nouvelles"
     if run.use_llm:
-        summary += f" · {run.kept} retenues · {run.rejected} rejetées"
+        summary += (f" · {run.kept} retenues · {run.rejected} rejetées "
+                    f"(dont {run.triaged} par le tri rapide) · {run.llm_calls} appels IA "
+                    f"pour {run.new} offres")
+        if run.reused:
+            summary += f" · {run.reused} verdicts réutilisés"
     when = f"{run.finished_at:%H:%M} ({took // 60} min {took % 60:02d} s)"
     if run.state == "error":
         st.error(run.error or "Erreur inconnue", title=f"Scraping en erreur — {when}",

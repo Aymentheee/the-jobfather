@@ -21,6 +21,8 @@ dependencies = [
     "pypdf>=5.1",              # count PDF pages for the CV 1-page loop
     "streamlit>=1.40",        # local web UI (jobfather ui)
     "pandas>=2.0",            # tabular data for the UI
+    "ruamel-yaml>=0.18",
+    "streamlit-pdf>=2.1.0",
 ]
 
 [project.optional-dependencies]

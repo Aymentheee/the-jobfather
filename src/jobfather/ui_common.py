@@ -35,11 +35,17 @@ STATUS_LABELS = {
     "scored": "Retenue",
     "prepared": "Préparée",
     "applied": "Candidatée",
+    "interview": "Entretien",
+    "offer": "Offre reçue",
+    "declined": "Refusée",
     "skipped": "Ignorée",
     "rejected": "Rejetée",
+    "expired": "Expirée",
     "error": "Erreur",
 }
-STATUS_COLORS = ["#6b8fb5", "#b8963e", "#7a9a6b", "#2e8b57", "#9a9890", "#b0aca2", "#c0504d"]
+STATUS_COLORS = ["#6b8fb5", "#b8963e", "#7a9a6b", "#2e8b57", "#8a7fb0", "#1f9d55",
+                 "#a5655a", "#9a9890", "#b0aca2", "#c9c4b8", "#c0504d"]
+SENT_STATUSES = ("applied", "interview", "offer", "declined")
 
 # Lucide icon bodies (ISC license), drawn as stroke SVGs by `icon()`.
 _ICONS = {
@@ -554,42 +560,84 @@ def track(cfg: Config, job: Job, score: int | None, cv_path: str | None, status:
     _track(cfg, job, score, cv_path, status)
 
 
-def prepare_offer(cfg: Config, job: Job, score: int | None) -> None:
-    """Tailor a CV + cover letter for one offer and offer both as downloads."""
+def refresh_row(cfg: Config, store: JobStore, row: dict) -> tuple[dict, bool | None]:
+    """Fetch this offer's description and liveness now; returns (fresh row, open?)."""
+    from jobfather.enrich import apply_refresh, refresh_offers
+
+    res = refresh_offers([row], cfg).get(row["job_hash"])
+    if res is None:
+        return row, None
+    apply_refresh(store, {row["job_hash"]: res})
+    return store.get_job(row["job_hash"]) or row, res.open
+
+
+def prepare_offer(cfg: Config, store: JobStore, row: dict) -> None:
+    """Tailor a CV + cover letter for a stored offer. Results live in session state
+    (see ``render_prepared``) so previews and letter edits survive reruns."""
+    from datetime import date
+
     from jobfather.cover_letter import generate_cover_message
     from jobfather.cv import generate_cv
-    from jobfather.cv.generate import friendly_llm_error
+    from jobfather.cv.generate import _slug, friendly_llm_error
 
+    job_hash = row["job_hash"]
+    if len(str(clean(row.get("description")) or "")) < 120:
+        with st.spinner("Récupération de la description de l'offre…"):
+            row, is_open = refresh_row(cfg, store, row)
+        if is_open is False:
+            st.error("Cette offre n'est plus en ligne : elle a été marquée « Expirée ».",
+                     title="Offre close", icon=":material/event_busy:")
+            return
+    job = job_from_row(row, cfg.default_language)
+    score = score_of(row)
     if len(job.description) < 120:
-        st.warning(
-            "Description absente ou très courte : le CV sera moins ciblé. Re-scrape "
-            "l'offre (option « Ignorer le cache ») pour récupérer son texte.",
-            icon=":material/warning:",
-        )
+        st.warning("Description introuvable : le CV sera moins ciblé.", icon=":material/warning:")
+
     with st.spinner("Génération du CV (tectonic)…"):
         res = generate_cv(job, cfg)
     if not res.ok or res.pdf_path is None:
         st.error(res.message, title="CV non généré", icon=":material/error:")
         track(cfg, job, score, None, "Erreur")
         return
-    pdf = Path(res.pdf_path)
-    st.success(f"CV prêt : {pdf} ({res.pages} page(s))", icon=":material/check_circle:")
-    # on_click="ignore": downloading must not rerun and wipe the generated results.
-    st.download_button(
-        "Télécharger le CV (PDF)", pdf.read_bytes(), file_name=pdf.name,
-        mime="application/pdf", icon=":material/download:", on_click="ignore",
-    )
-
     with st.spinner("Rédaction de la lettre…"):
         try:
             cover = generate_cover_message(job, cfg)
         except Exception as exc:
-            cover = None
+            cover = ""
             st.warning(f"Lettre non générée : {friendly_llm_error(exc)}", icon=":material/warning:")
+    cover_path = Path(cfg.cv.output_dir) / f"cover_{_slug(job.company)}_{date.today().isoformat()}.txt"
     if cover:
-        st.text_area("Lettre de motivation", cover, height=260)
-        st.download_button(
-            "Télécharger la lettre (.txt)", cover, file_name=f"cover_{job.company}.txt",
-            icon=":material/download:", on_click="ignore",
-        )
-    track(cfg, job, score, str(pdf), "Préparée")
+        cover_path.write_text(cover, encoding="utf-8")
+    st.session_state.setdefault("prepared", {})[job_hash] = {
+        "pdf": str(Path(res.pdf_path).resolve()), "pages": res.pages,
+        "cover": cover, "cover_path": str(cover_path),
+    }
+    st.session_state.pop(f"cover_{job_hash}", None)  # a new draft replaces old edits
+    track(cfg, job, score, str(res.pdf_path), "Préparée")
+
+
+def prepared_for(row: dict) -> dict | None:
+    return st.session_state.get("prepared", {}).get(row["job_hash"])
+
+
+def render_prepared(row: dict) -> None:
+    """CV preview + editable cover letter for an offer prepared in this session."""
+    data = prepared_for(row)
+    if not data:
+        return
+    pdf = Path(data["pdf"])
+    st.success(f"CV prêt ({data['pages']} page) : {pdf.name}", icon=":material/check_circle:")
+    cover = st.text_area("Lettre de motivation (modifiable)", value=data["cover"], height=260,
+                         key=f"cover_{row['job_hash']}")
+    data["cover"] = cover  # the form filler pastes the edited version
+    with st.container(horizontal=True):
+        # on_click="ignore": downloading must not rerun and wipe the results.
+        st.download_button("CV (PDF)", pdf.read_bytes(), file_name=pdf.name,
+                           mime="application/pdf", icon=":material/download:", on_click="ignore")
+        st.download_button("Lettre (.txt)", cover, file_name=Path(data["cover_path"]).name,
+                           icon=":material/download:", on_click="ignore")
+        if st.button("Enregistrer la lettre", icon=":material/save:"):
+            Path(data["cover_path"]).write_text(cover, encoding="utf-8")
+            st.toast(f"Lettre enregistrée : {data['cover_path']}", icon=":material/check:")
+    with st.expander("Aperçu du CV", icon=":material/picture_as_pdf:", expanded=True):
+        st.pdf(str(pdf), height=560, alt=f"CV adapté pour {row.get('title')} chez {row.get('company')}")

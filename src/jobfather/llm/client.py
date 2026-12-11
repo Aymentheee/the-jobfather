@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import re
+from typing import Any
 
 from dotenv import load_dotenv
 
@@ -59,7 +60,9 @@ class LLMClient:
         if json_mode:
             # Best-effort: many providers honour this; we still parse defensively.
             kwargs["response_format"] = {"type": "json_object"}
-        resp = litellm.completion(**kwargs)
+        # Non-streaming call: litellm returns a ModelResponse (its stubs also allow
+        # stream/async wrappers, which this client never requests).
+        resp: Any = litellm.completion(**kwargs)
         return resp["choices"][0]["message"]["content"] or ""
 
     def complete_json(self, system: str, user: str) -> dict:

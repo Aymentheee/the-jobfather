@@ -8,11 +8,11 @@ from jobfather.ui_common import (
     STATUS_LABELS,
     clean,
     get_store,
-    job_from_row,
     load_config,
     offers_dataframe,
     page_header,
     prepare_offer,
+    render_prepared,
     score_of,
 )
 
@@ -33,7 +33,9 @@ if df.empty:
     st.stop()
 
 include_rejected = st.toggle("Inclure les offres rejetées par l'IA", value=False)
-cands = df if include_rejected else df[df["status"] != "rejected"]
+cands = df[df["status"] != "expired"]
+if not include_rejected:
+    cands = cands[cands["status"] != "rejected"]
 cands = cands.reset_index(drop=True)
 if cands.empty:
     st.caption("Aucune offre éligible — active « Inclure les offres rejetées ».")
@@ -58,4 +60,5 @@ with st.container(border=True, key="jf-card-prepare"):
                    icon=":material/auto_awesome:")
 
 if go:
-    prepare_offer(cfg, job_from_row(row, cfg.default_language), score_of(row))
+    prepare_offer(cfg, store, row)
+render_prepared(row)

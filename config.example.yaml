@@ -55,6 +55,9 @@ filters:
     - "5+ years of experience"
   blacklist_companies: []
   min_score: 60                 # keep offers with LLM score >= this (0-100)
+  triage: true                  # cheap batched title triage before detailed scoring
+  triage_batch: 20              # offers per triage call
+  score_batch: 5                # offers per detailed scoring call (1 = one call each)
 
 sources:
   jobspy:                         # LinkedIn + Indeed via python-jobspy
@@ -153,6 +156,12 @@ cv:
 
 application:
   auto_submit: false              # false = human-in-the-loop (pause before Submit). V2: true
+
+notifications:                    # push alerts (channels configured in .env)
+  enabled: false
+  min_score: 70                   # alert for new offers scoring at least this
+  max_items: 10                   # offers listed per alert
+  follow_up_days: 7               # remind to follow up this long after sending
 
 tracking:
   google_sheets:
